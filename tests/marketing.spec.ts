@@ -1,27 +1,36 @@
 import { expect, test } from "@playwright/test";
 
-const MARKETING_ROUTES = [
-  { path: "/", heading: "Grow Smarter. Sell Every Harvest Safely." },
-  { path: "/pricing", heading: "Simple, Transparent Pricing" },
-  { path: "/testimonials", heading: "Built for Real Farmers & Buyers" },
-  { path: "/about", heading: "About FarmPulse" },
-  { path: "/faq", heading: "Frequently Asked Questions" },
+const MARKETING_VIEWS = [
+  {
+    label: "Pricing",
+    heading: "Simple, Transparent Pricing",
+    title: "Pricing | FarmPulse",
+  },
+  {
+    label: "Testimonials",
+    heading: "Built for Real Farmers & Buyers",
+    title: "Testimonials | FarmPulse",
+  },
+  {
+    label: "About",
+    heading: "About FarmPulse",
+    title: "About | FarmPulse",
+  },
+  {
+    label: "FAQ",
+    heading: "Frequently Asked Questions",
+    title: "FAQ | FarmPulse",
+  },
+  {
+    label: "Home",
+    heading: "Grow Smarter. Sell Every Harvest Safely.",
+    title: "FarmPulse — AI Crop Companion & Protected Farm Marketplace",
+  },
 ] as const;
 
-test.describe("Marketing pages & shared header (360x800)", () => {
-  for (const route of MARKETING_ROUTES) {
-    test(`${route.path} renders cleanly with zero horizontal overflow`, async ({ page }) => {
-      const response = await page.goto(route.path);
-      expect(response?.status()).toBe(200);
-      await expect(page.getByRole("heading", { name: route.heading })).toBeVisible();
+const REMOVED_ROUTES = ["/pricing", "/testimonials", "/about", "/faq"] as const;
 
-      const hasOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
-      );
-      expect(hasOverflow).toBe(false);
-    });
-  }
-
+test.describe("Single-URL marketing views & shared header (360x800)", () => {
   test("homepage contains only the shared header and a full-viewport hero", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("header")).toHaveCount(1);
@@ -40,24 +49,41 @@ test.describe("Marketing pages & shared header (360x800)", () => {
     expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.viewportHeight + 2);
   });
 
-  test("mobile menu opens and navigates across all marketing links", async ({ page }) => {
+  test("mobile menu switches all views conditionally while URL stays at root", async ({ page }) => {
     await page.goto("/");
+    const rootUrl = "http://127.0.0.1:3000/";
 
-    const targets = [
-      { label: "Pricing", url: "/pricing" },
-      { label: "Testimonials", url: "/testimonials" },
-      { label: "About", url: "/about" },
-      { label: "FAQ", url: "/faq" },
-      { label: "Home", url: "/" },
-    ] as const;
-
-    for (const target of targets) {
+    for (const view of MARKETING_VIEWS) {
       await page.getByRole("button", { name: "Open navigation menu" }).click();
       const mobileNav = page.getByRole("navigation", { name: "Mobile navigation" });
       await expect(mobileNav).toBeVisible();
-      await mobileNav.getByRole("link", { name: target.label }).click();
-      await expect(page).toHaveURL(target.url);
+      await mobileNav.getByRole("button", { name: view.label }).click();
+
+      await expect(page).toHaveURL(rootUrl);
+      await expect(page.getByRole("heading", { name: view.heading })).toBeVisible();
+      await expect(page).toHaveTitle(view.title);
+
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(hasOverflow, `Expected zero horizontal overflow on ${view.label}`).toBe(false);
     }
+
+    // Internal cross-links also switch view without leaving root URL
+    await page.getByRole("button", { name: "Open navigation menu" }).click();
+    await page
+      .getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("button", { name: "Pricing" })
+      .click();
+    await page.getByRole("button", { name: "Read FAQ" }).click();
+    await expect(page).toHaveURL(rootUrl);
+    await expect(page.getByRole("heading", { name: "Frequently Asked Questions" })).toBeVisible();
+
+    await page.getByRole("link", { name: "FarmPulse" }).click();
+    await expect(page).toHaveURL(rootUrl);
+    await expect(
+      page.getByRole("heading", { name: "Grow Smarter. Sell Every Harvest Safely." }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Open navigation menu" }).click();
     const mobileNav = page.getByRole("navigation", { name: "Mobile navigation" });
@@ -66,5 +92,12 @@ test.describe("Marketing pages & shared header (360x800)", () => {
       "href",
       "/signup",
     );
+  });
+
+  test("individual marketing sub-routes do not exist", async ({ request }) => {
+    for (const route of REMOVED_ROUTES) {
+      const response = await request.get(route);
+      expect(response.status(), `Expected 404 for removed route ${route}`).toBe(404);
+    }
   });
 });

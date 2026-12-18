@@ -18,15 +18,11 @@ interface DashboardSidebarProps {
 const FARMER_NAV = [
   { href: "/dashboard", label: "AI Chat", active: true },
   { href: "/", label: "Home", active: false },
-  { href: "/pricing", label: "Pricing", active: false },
-  { href: "/faq", label: "FAQ", active: false },
 ] as const;
 
 const BUYER_NAV = [
   { href: "/dashboard", label: "Marketplace", active: true },
   { href: "/", label: "Home", active: false },
-  { href: "/pricing", label: "Pricing", active: false },
-  { href: "/faq", label: "FAQ", active: false },
 ] as const;
 
 function SidebarBody({

@@ -2,10 +2,6 @@ import { expect, test } from "@playwright/test";
 
 const EXPECTED_TITLES = [
   { path: "/", title: "FarmPulse — AI Crop Companion & Protected Farm Marketplace" },
-  { path: "/pricing", title: "Pricing | FarmPulse" },
-  { path: "/about", title: "About | FarmPulse" },
-  { path: "/testimonials", title: "Testimonials | FarmPulse" },
-  { path: "/faq", title: "FAQ | FarmPulse" },
   { path: "/login", title: "Login | FarmPulse" },
   { path: "/signup", title: "Sign Up | FarmPulse" },
   { path: "/forgot-password", title: "Forgot Password | FarmPulse" },
@@ -106,8 +102,8 @@ test.describe("SEO head, dynamic titles, Open Graph, favicons & llms.txt (360x80
     expect(llmsRes.status()).toBe(200);
     const llmsText = await llmsRes.text();
     expect(llmsText).toContain("# FarmPulse");
-    expect(llmsText).toContain("/pricing");
-    expect(llmsText).toContain("/faq");
+    expect(llmsText).toContain("https://farmpulse.app/");
+    expect(llmsText).toContain("FAQ");
 
     const logoRes = await request.get("/logo.svg");
     expect(logoRes.status()).toBe(200);
@@ -122,8 +118,9 @@ test.describe("SEO head, dynamic titles, Open Graph, favicons & llms.txt (360x80
     const sitemapRes = await request.get("/sitemap.xml");
     expect(sitemapRes.status()).toBe(200);
     const sitemapText = await sitemapRes.text();
-    expect(sitemapText).toContain("/pricing");
-    expect(sitemapText).toContain("/about");
-    expect(sitemapText).toContain("/faq");
+    expect(sitemapText).toContain("<loc>https://farmpulse.app/</loc>");
+    expect(sitemapText).not.toContain("/pricing");
+    expect(sitemapText).not.toContain("/about");
+    expect(sitemapText).not.toContain("/faq");
   });
 });

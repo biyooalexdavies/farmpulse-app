@@ -1,16 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const PUBLIC_ROUTES = [
-  "/",
-  "/pricing",
-  "/testimonials",
-  "/about",
-  "/faq",
-  "/login",
-  "/signup",
-  "/forgot-password",
-  "/reset-password",
-] as const;
+const PUBLIC_ROUTES = ["/", "/login", "/signup", "/forgot-password", "/reset-password"] as const;
 
 function makeTestPhone(): string {
   const suffix = String(Math.floor(1000000 + Math.random() * 8999999));

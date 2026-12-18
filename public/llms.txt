@@ -10,11 +10,7 @@ FarmPulse unifies three daily agricultural workflows inside one lightweight web 
 
 ## Key Pages
 
-- [Home](https://farmpulse.app/): Product overview, core value proposition, and free account sign-up.
-- [Pricing](https://farmpulse.app/pricing): Farmer Free, Pro Farmer, and Verified Buyer escrow commission plans.
-- [About](https://farmpulse.app/about): Mission, voice-first crop records, grounded agronomy guidance, and escrow protection.
-- [Testimonials](https://farmpulse.app/testimonials): Stories showing how smallholder farmers and commercial buyers use FarmPulse.
-- [FAQ](https://farmpulse.app/faq): Answers on offline logging, dual-role accounts, escrow payment protection, and PWA installation.
+- [Home](https://farmpulse.app/): Single-page overview containing product hero, Pricing plans (Farmer Free, Pro Farmer, Verified Buyer), Testimonials, About, and FAQ views accessible from the navigation menu.
 
 ## Account Access
 

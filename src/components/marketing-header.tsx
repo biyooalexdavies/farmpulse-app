@@ -1,21 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { MARKETING_NAV_ITEMS, type MarketingView } from "@/components/marketing-view-types";
 
-const NAV_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/testimonials", label: "Testimonials" },
-  { href: "/about", label: "About" },
-  { href: "/faq", label: "FAQ" },
-] as const;
+interface MarketingHeaderProps {
+  activeView: MarketingView;
+  onSelectView: (view: MarketingView) => void;
+}
 
-function BrandLogo() {
+function BrandLogo({ onSelectHome }: { onSelectHome: () => void }) {
   return (
     <Link
       href="/"
+      onClick={(event) => {
+        event.preventDefault();
+        onSelectHome();
+      }}
       className="inline-flex min-h-12 items-center gap-2 rounded-lg px-1 text-lg font-bold tracking-tight text-fp-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-green"
     >
       <svg
@@ -39,31 +40,36 @@ function BrandLogo() {
   );
 }
 
-export function MarketingHeader() {
-  const pathname = usePathname();
+export function MarketingHeader({ activeView, onSelectView }: MarketingHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const selectView = (view: MarketingView) => {
+    onSelectView(view);
+    setMenuOpen(false);
+  };
 
   return (
     <header className="w-full border-b border-fp-border bg-fp-bg">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2">
-        <BrandLogo />
+        <BrandLogo onSelectHome={() => selectView("home")} />
 
         <nav aria-label="Primary navigation" className="hidden items-center gap-2 md:flex">
-          {NAV_LINKS.map((item) => {
-            const active = pathname === item.href;
+          {MARKETING_NAV_ITEMS.map((item) => {
+            const active = activeView === item.view;
             return (
-              <Link
-                key={item.href}
-                href={item.href}
+              <button
+                key={item.view}
+                type="button"
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex min-h-12 items-center rounded-lg px-3 text-sm font-medium transition-colors ${
+                onClick={() => selectView(item.view)}
+                className={`inline-flex min-h-12 cursor-pointer items-center rounded-lg px-3 text-sm font-medium transition-colors ${
                   active
                     ? "bg-fp-green-soft text-fp-green"
                     : "text-fp-text hover:bg-fp-surface hover:text-fp-green"
                 }`}
               >
                 {item.label}
-              </Link>
+              </button>
             );
           })}
         </nav>
@@ -118,22 +124,22 @@ export function MarketingHeader() {
           className="border-t border-fp-border bg-fp-bg px-4 py-3 md:hidden"
         >
           <div className="flex flex-col gap-2">
-            {NAV_LINKS.map((item) => {
-              const active = pathname === item.href;
+            {MARKETING_NAV_ITEMS.map((item) => {
+              const active = activeView === item.view;
               return (
-                <Link
-                  key={item.href}
-                  href={item.href}
+                <button
+                  key={item.view}
+                  type="button"
                   aria-current={active ? "page" : undefined}
-                  onClick={() => setMenuOpen(false)}
-                  className={`inline-flex min-h-12 items-center rounded-lg px-3 text-base font-medium ${
+                  onClick={() => selectView(item.view)}
+                  className={`inline-flex min-h-12 w-full cursor-pointer items-center rounded-lg px-3 text-left text-base font-medium ${
                     active
                       ? "bg-fp-green-soft text-fp-green"
                       : "text-fp-text hover:bg-fp-surface hover:text-fp-green"
                   }`}
                 >
                   {item.label}
-                </Link>
+                </button>
               );
             })}
             <div className="mt-2 flex flex-col gap-2 border-t border-fp-border pt-3">
