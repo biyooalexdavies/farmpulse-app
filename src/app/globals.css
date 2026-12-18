@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+/*
+ * FarmPulse simple green-and-white palette.
+ * Swap these CSS variables later to adopt the full design token system.
+ */
+:root {
+  --fp-bg: #ffffff;
+  --fp-surface: #f4faf6;
+  --fp-text: #111827;
+  --fp-text-muted: #4b5563;
+  --fp-border: #d7e6dc;
+  --fp-green: #15803d;
+  --fp-green-hover: #166534;
+  --fp-green-soft: #e6f4ea;
+  --fp-on-green: #ffffff;
+}
+
+@theme inline {
+  --color-fp-bg: var(--fp-bg);
+  --color-fp-surface: var(--fp-surface);
+  --color-fp-text: var(--fp-text);
+  --color-fp-text-muted: var(--fp-text-muted);
+  --color-fp-border: var(--fp-border);
+  --color-fp-green: var(--fp-green);
+  --color-fp-green-hover: var(--fp-green-hover);
+  --color-fp-green-soft: var(--fp-green-soft);
+  --color-fp-on-green: var(--fp-on-green);
+}
+
+html,
+body {
+  background-color: var(--fp-bg);
+  color: var(--fp-text);
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}

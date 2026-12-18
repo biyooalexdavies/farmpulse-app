@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js
+.next/
+out/
+build/
+next-env.d.ts
+
+# Prisma generated client
+src/generated/prisma/
+
+# Environment variables (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Playwright
+playwright-report/
+test-results/
+
+# Misc
+.DS_Store
+*.tsbuildinfo
+*.log
+
