@@ -7,9 +7,55 @@ datasource db {
   provider = "postgresql"
 }
 
+enum UserRole {
+  FARMER
+  BUYER
+}
+
 model HealthCheck {
   id        String   @id @default(cuid())
   label     String
   createdAt DateTime @default(now())
 }
 
+model User {
+  id                 String    @id @default(cuid())
+  phone              String    @unique
+  name               String?
+  state              String?
+  lga                String?
+  hasFarmerRole      Boolean   @default(true)
+  hasBuyerRole       Boolean   @default(false)
+  activeRole         UserRole  @default(FARMER)
+  lowDataMode        Boolean   @default(false)
+  onboardingComplete Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  sessions           Session[]
+}
+
+model OtpChallenge {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  salt       String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String   @unique
+  rotatedAt    DateTime @default(now())
+  lastActiveAt DateTime @default(now())
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}

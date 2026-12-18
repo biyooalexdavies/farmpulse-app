@@ -1,32 +1,57 @@
 "use client";
 
 import Link from "next/link";
+import type { PublicUser } from "@/lib/auth/serialize";
+import type { ActiveRoleValue } from "@/lib/auth/validation";
 
 interface DashboardSidebarProps {
+  user: PublicUser;
   mobileOpen: boolean;
   desktopCollapsed: boolean;
+  switchingRole: boolean;
   onCloseMobile: () => void;
   onToggleDesktop: () => void;
+  onSwitchRole: (role: ActiveRoleValue) => void;
+  onSignOut: () => void;
 }
 
-const SIDEBAR_LINKS = [
-  { href: "/dashboard", label: "Chat Workspace", active: true },
+const FARMER_NAV = [
+  { href: "/dashboard", label: "AI Chat", active: true },
   { href: "/", label: "Home", active: false },
   { href: "/pricing", label: "Pricing", active: false },
   { href: "/faq", label: "FAQ", active: false },
 ] as const;
 
-function SidebarContent({
+const BUYER_NAV = [
+  { href: "/dashboard", label: "Marketplace", active: true },
+  { href: "/", label: "Home", active: false },
+  { href: "/pricing", label: "Pricing", active: false },
+  { href: "/faq", label: "FAQ", active: false },
+] as const;
+
+function SidebarBody({
+  user,
+  switchingRole,
+  showMobileClose,
   onNavigate,
   onCloseMobile,
   onToggleDesktop,
-  showMobileClose,
+  onSwitchRole,
+  onSignOut,
 }: {
+  user: PublicUser;
+  switchingRole: boolean;
+  showMobileClose: boolean;
   onNavigate: () => void;
   onCloseMobile: () => void;
   onToggleDesktop: () => void;
-  showMobileClose: boolean;
+  onSwitchRole: (role: ActiveRoleValue) => void;
+  onSignOut: () => void;
 }) {
+  const navItems = user.activeRole === "BUYER" ? BUYER_NAV : FARMER_NAV;
+  const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
+  const nextRole: ActiveRoleValue = user.activeRole === "FARMER" ? "BUYER" : "FARMER";
+
   return (
     <div className="flex h-full flex-col justify-between bg-fp-bg p-4">
       <div>
@@ -55,30 +80,21 @@ function SidebarContent({
             <span>FarmPulse</span>
           </Link>
 
-          {showMobileClose ? (
-            <button
-              type="button"
-              aria-label="Close sidebar"
-              onClick={onCloseMobile}
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-fp-border text-fp-text hover:bg-fp-surface"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <button
+            type="button"
+            aria-label={showMobileClose ? "Close sidebar" : "Collapse sidebar"}
+            onClick={showMobileClose ? onCloseMobile : onToggleDesktop}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-fp-border text-fp-text hover:bg-fp-surface"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              {showMobileClose ? (
                 <path
                   d="M6 6L18 18M18 6L6 18"
                   stroke="currentColor"
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
-              </svg>
-            </button>
-          ) : (
-            <button
-              type="button"
-              aria-label="Collapse sidebar"
-              onClick={onToggleDesktop}
-              className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg border border-fp-border text-fp-text hover:bg-fp-surface"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              ) : (
                 <path
                   d="M15 6L9 12L15 18"
                   stroke="currentColor"
@@ -86,15 +102,38 @@ function SidebarContent({
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
-              </svg>
+              )}
+            </svg>
+          </button>
+        </div>
+
+        <div className="mt-3 rounded-lg border border-fp-border bg-fp-surface p-3">
+          <p className="truncate text-sm font-bold text-fp-text">{user.name ?? user.phone}</p>
+          <p className="truncate text-xs text-fp-text-muted">
+            {[user.lga, user.state].filter(Boolean).join(", ") || user.phone}
+          </p>
+          <p className="mt-1 inline-block rounded bg-fp-green-soft px-2 py-0.5 text-xs font-semibold text-fp-green">
+            {user.activeRole === "BUYER" ? "Buyer Profile" : "Farmer Profile"}
+          </p>
+          {canSwitch ? (
+            <button
+              type="button"
+              disabled={switchingRole}
+              onClick={() => {
+                onSwitchRole(nextRole);
+                onNavigate();
+              }}
+              className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-fp-green bg-fp-bg px-3 text-xs font-semibold text-fp-green hover:bg-fp-green-soft disabled:opacity-60"
+            >
+              {nextRole === "BUYER" ? "Switch to Buyer View" : "Switch to Farmer View"}
             </button>
-          )}
+          ) : null}
         </div>
 
         <nav aria-label="Dashboard sidebar" className="mt-4 flex flex-col gap-2">
-          {SIDEBAR_LINKS.map((item) => (
+          {navItems.map((item) => (
             <Link
-              key={item.href}
+              key={item.label}
               href={item.href}
               aria-current={item.active ? "page" : undefined}
               onClick={onNavigate}
@@ -111,23 +150,27 @@ function SidebarContent({
       </div>
 
       <div className="border-t border-fp-border pt-3">
-        <Link
-          href="/login"
-          onClick={onNavigate}
+        <button
+          type="button"
+          onClick={onSignOut}
           className="inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text hover:bg-fp-surface"
         >
           Sign Out
-        </Link>
+        </button>
       </div>
     </div>
   );
 }
 
 export function DashboardSidebar({
+  user,
   mobileOpen,
   desktopCollapsed,
+  switchingRole,
   onCloseMobile,
   onToggleDesktop,
+  onSwitchRole,
+  onSignOut,
 }: DashboardSidebarProps) {
   return (
     <>
@@ -136,11 +179,15 @@ export function DashboardSidebar({
           aria-label="Left sidebar"
           className="hidden w-64 shrink-0 border-r border-fp-border bg-fp-bg md:block"
         >
-          <SidebarContent
+          <SidebarBody
+            user={user}
+            switchingRole={switchingRole}
+            showMobileClose={false}
             onNavigate={() => {}}
             onCloseMobile={onCloseMobile}
             onToggleDesktop={onToggleDesktop}
-            showMobileClose={false}
+            onSwitchRole={onSwitchRole}
+            onSignOut={onSignOut}
           />
         </aside>
       ) : null}
@@ -152,11 +199,15 @@ export function DashboardSidebar({
             aria-label="Mobile left sidebar"
             className="h-full w-72 max-w-[85vw] border-r border-fp-border bg-fp-bg shadow-lg"
           >
-            <SidebarContent
+            <SidebarBody
+              user={user}
+              switchingRole={switchingRole}
+              showMobileClose={true}
               onNavigate={onCloseMobile}
               onCloseMobile={onCloseMobile}
               onToggleDesktop={onToggleDesktop}
-              showMobileClose={true}
+              onSwitchRole={onSwitchRole}
+              onSignOut={onSignOut}
             />
           </aside>
           <button

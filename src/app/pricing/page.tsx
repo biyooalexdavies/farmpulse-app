@@ -1,5 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { MarketingPageShell } from "@/components/marketing-page-shell";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "Pricing",
+  description:
+    "Explore simple FarmPulse pricing: free crop tracking for smallholder farmers, Pro Farmer upgrades, and escrow commissions for verified harvest sales.",
+  path: "/pricing",
+});
 
 const PLANS = [
   {

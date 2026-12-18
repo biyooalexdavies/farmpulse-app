@@ -25,11 +25,7 @@ test.describe("Auth pages & navigation links (360x800)", () => {
     page,
   }) => {
     await page.goto("/login");
-    await expect(
-      page.getByRole("link", { name: "Continue to Dashboard (Preview)" }),
-    ).toHaveAttribute("href", "/dashboard");
-
-    await page.getByRole("link", { name: "Forgot password?" }).click();
+    await page.getByRole("link", { name: "Trouble signing in?" }).click();
     await expect(page).toHaveURL("/forgot-password");
 
     await page.getByRole("button", { name: "Send Reset Link" }).click();
@@ -43,9 +39,6 @@ test.describe("Auth pages & navigation links (360x800)", () => {
 
     await page.getByRole("link", { name: "Sign Up" }).click();
     await expect(page).toHaveURL("/signup");
-    await expect(
-      page.getByRole("link", { name: "Continue to Dashboard (Preview)" }),
-    ).toHaveAttribute("href", "/dashboard");
 
     await page.getByRole("link", { name: "Login" }).click();
     await expect(page).toHaveURL("/login");

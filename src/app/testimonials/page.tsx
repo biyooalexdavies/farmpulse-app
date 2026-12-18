@@ -1,5 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { MarketingPageShell } from "@/components/marketing-page-shell";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "Testimonials",
+  description:
+    "See how smallholder farmers and commercial produce buyers use FarmPulse for offline crop records, agronomy guidance, and protected deliveries.",
+  path: "/testimonials",
+});
 
 const STORIES = [
   {

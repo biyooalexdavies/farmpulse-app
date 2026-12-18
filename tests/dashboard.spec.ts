@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const ALL_ROUTES = [
+const PUBLIC_ROUTES = [
   "/",
   "/pricing",
   "/testimonials",
@@ -10,12 +10,16 @@ const ALL_ROUTES = [
   "/signup",
   "/forgot-password",
   "/reset-password",
-  "/dashboard",
 ] as const;
 
+function makeTestPhone(): string {
+  const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
+  return `+234800${suffix}`;
+}
+
 test.describe("Dashboard shell & full route verification (360x800)", () => {
-  test("all 10 foundation routes return 200 with zero horizontal overflow", async ({ page }) => {
-    for (const route of ALL_ROUTES) {
+  test("all public routes return 200 with zero horizontal overflow", async ({ page }) => {
+    for (const route of PUBLIC_ROUTES) {
       const response = await page.goto(route);
       expect(response?.status(), `Expected HTTP 200 for ${route}`).toBe(200);
 
@@ -26,21 +30,34 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     }
   });
 
-  test("login and signup navigate directly to /dashboard", async ({ page }) => {
-    await page.goto("/login");
-    await page.getByRole("button", { name: "Login" }).click();
-    await expect(page).toHaveURL("/dashboard");
-
-    await page.goto("/signup");
-    await page.getByRole("link", { name: "Continue to Dashboard (Preview)" }).click();
-    await expect(page).toHaveURL("/dashboard");
+  test("unauthenticated /dashboard redirects to /login", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL("/login");
   });
 
-  test("dashboard has collapsible mobile sidebar, empty main area, and bottom chat input", async ({
+  test("authenticated dashboard has collapsible mobile sidebar, empty main area, and bottom chat input", async ({
     page,
   }) => {
-    await page.goto("/dashboard");
-    await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+    const phone = makeTestPhone();
+    await page.goto("/signup");
+    await page.getByLabel("Mobile phone number").fill(phone);
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+
+    const otpCode = (await page.getByTestId("dev-otp-code").textContent())?.trim() ?? "";
+    await page.getByLabel("6-digit SMS code").fill(otpCode);
+    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
+
+    await page.getByLabel("Your name").fill("Musa Test");
+    await page.getByLabel("State").fill("Kaduna");
+    await page.getByLabel("Local Government Area (LGA)").fill("Zaria");
+    await page.getByRole("button", { name: "Continue to FarmPulse" }).click();
+    await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(hasOverflow).toBe(false);
 
     const mainArea = page.getByRole("main", { name: "Dashboard main content" });
     await expect(mainArea).toBeVisible();
@@ -56,10 +73,9 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     await expect(chatInput).toHaveValue("");
 
     await page.getByRole("button", { name: "Open sidebar" }).click();
-    const sidebar = page.getByRole("navigation", { name: "Dashboard sidebar" });
-    await expect(sidebar).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Dashboard sidebar" })).toBeVisible();
 
-    await page.getByRole("link", { name: "Sign Out" }).click();
-    await expect(page).toHaveURL("/login");
+    await page.getByRole("button", { name: "Sign Out" }).click();
+    await expect(page).toHaveURL("/login", { timeout: 15_000 });
   });
 });

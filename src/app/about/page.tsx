@@ -1,5 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { MarketingPageShell } from "@/components/marketing-page-shell";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "About",
+  description:
+    "Learn how FarmPulse combines voice-first crop tracking, grounded agronomy guidance, and escrow-protected harvest sales in one mobile web app.",
+  path: "/about",
+});
 
 const PILLARS = [
   {

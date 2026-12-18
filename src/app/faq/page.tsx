@@ -1,5 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { MarketingPageShell } from "@/components/marketing-page-shell";
+import { buildPageMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = buildPageMetadata({
+  title: "FAQ",
+  description:
+    "Answers to common questions about offline crop logging, Farmer and Buyer dual-role accounts, escrow payout protection, and installing the FarmPulse PWA.",
+  path: "/faq",
+});
 
 const FAQS = [
   {

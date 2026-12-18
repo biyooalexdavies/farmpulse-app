@@ -1,159 +1,225 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
 const INPUT_CLASS =
   "mt-1 block min-h-12 w-full rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green";
 
 const PRIMARY_BTN_CLASS =
-  "inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover";
+  "inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:opacity-60";
 
-const SECONDARY_LINK_CLASS =
-  "inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface";
+const SECONDARY_BTN_CLASS =
+  "inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface disabled:opacity-60";
 
-export function LoginForm() {
-  const router = useRouter();
+interface OtpRequestResponse {
+  ok: boolean;
+  phone?: string;
+  devOtp?: string;
+  error?: string;
+}
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+interface OtpVerifyResponse {
+  ok: boolean;
+  nextPath?: string;
+  error?: string;
+}
+
+function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
+  const [phone, setPhone] = useState("");
+  const [normalizedPhone, setNormalizedPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function requestCode(targetPhone: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/request-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: targetPhone }),
+      });
+      const data = (await res.json()) as OtpRequestResponse;
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? "Could not send code.");
+        return;
+      }
+      setNormalizedPhone(data.phone ?? targetPhone);
+      setDevOtp(data.devOtp ?? null);
+      setStep("code");
+    } catch {
+      setError("Network error. Check your signal and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    router.push("/dashboard");
+    await requestCode(phone);
+  }
+
+  async function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: normalizedPhone, code }),
+      });
+      const data = (await res.json()) as OtpVerifyResponse;
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? "Verification failed.");
+        return;
+      }
+      window.location.assign(data.nextPath ?? "/dashboard");
+    } catch {
+      setError("Network error. Check your signal and try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="login-identifier" className="block text-sm font-medium text-fp-text">
-          Phone number or email
-        </label>
-        <input
-          id="login-identifier"
-          name="identifier"
-          type="text"
-          autoComplete="username"
-          placeholder="0801 234 5678 or you@example.com"
-          className={INPUT_CLASS}
-        />
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor="login-password" className="block text-sm font-medium text-fp-text">
-            Password
-          </label>
-          <Link
-            href="/forgot-password"
-            className="inline-flex min-h-12 items-center text-sm font-medium text-fp-green hover:underline"
-          >
-            Forgot password?
-          </Link>
+    <div className="space-y-4">
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-fp-border bg-fp-surface p-3 text-sm font-medium text-fp-text"
+        >
+          {error}
         </div>
-        <input
-          id="login-password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          placeholder="Enter your password"
-          className={INPUT_CLASS}
-        />
+      ) : null}
+
+      {step === "phone" ? (
+        <form onSubmit={handlePhoneSubmit} className="space-y-4">
+          <div>
+            <label htmlFor={`${mode}-phone`} className="block text-sm font-medium text-fp-text">
+              Mobile phone number
+            </label>
+            <input
+              id={`${mode}-phone`}
+              name="phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              placeholder="0801 234 5678"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <button type="submit" disabled={busy} className={PRIMARY_BTN_CLASS}>
+            {busy ? "Sending code..." : "Send 6-Digit SMS Code"}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={handleCodeSubmit} className="space-y-4">
+          <p className="text-sm text-fp-text-muted">
+            Enter the 6-digit SMS code sent to{" "}
+            <strong className="text-fp-text">{normalizedPhone}</strong>.
+          </p>
+
+          {devOtp ? (
+            <div
+              data-testid="dev-otp-banner"
+              className="rounded-lg border border-fp-green bg-fp-green-soft p-3 text-sm text-fp-text"
+            >
+              Dev SMS preview code:{" "}
+              <strong data-testid="dev-otp-code" className="font-mono text-fp-green">
+                {devOtp}
+              </strong>
+            </div>
+          ) : null}
+
+          <div>
+            <label htmlFor={`${mode}-otp`} className="block text-sm font-medium text-fp-text">
+              6-digit SMS code
+            </label>
+            <input
+              id={`${mode}-otp`}
+              name="code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              required
+              value={code}
+              onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+              placeholder="123456"
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <button type="submit" disabled={busy} className={PRIMARY_BTN_CLASS}>
+            {busy ? "Verifying..." : "Verify & Continue"}
+          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => requestCode(normalizedPhone)}
+              className={SECONDARY_BTN_CLASS}
+            >
+              Resend Code
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setStep("phone");
+                setCode("");
+                setDevOtp(null);
+                setError(null);
+              }}
+              className={SECONDARY_BTN_CLASS}
+            >
+              Change Phone
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="space-y-2 pt-2 text-center text-sm text-fp-text-muted">
+        {mode === "login" ? (
+          <>
+            <p>
+              New to FarmPulse?{" "}
+              <Link href="/signup" className="font-semibold text-fp-green hover:underline">
+                Sign Up
+              </Link>
+            </p>
+            <p>
+              <Link href="/forgot-password" className="font-medium text-fp-green hover:underline">
+                Trouble signing in?
+              </Link>
+            </p>
+          </>
+        ) : (
+          <p>
+            Already have an account?{" "}
+            <Link href="/login" className="font-semibold text-fp-green hover:underline">
+              Login
+            </Link>
+          </p>
+        )}
       </div>
-
-      <button type="submit" className={PRIMARY_BTN_CLASS}>
-        Login
-      </button>
-
-      <Link href="/dashboard" className={SECONDARY_LINK_CLASS}>
-        Continue to Dashboard (Preview)
-      </Link>
-
-      <p className="pt-2 text-center text-sm text-fp-text-muted">
-        New to FarmPulse?{" "}
-        <Link href="/signup" className="font-semibold text-fp-green hover:underline">
-          Sign Up
-        </Link>
-      </p>
-    </form>
+    </div>
   );
 }
 
+export function LoginForm() {
+  return <PhoneOtpForm mode="login" />;
+}
+
 export function SignupForm() {
-  const router = useRouter();
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    router.push("/dashboard");
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="signup-name" className="block text-sm font-medium text-fp-text">
-          Full name
-        </label>
-        <input
-          id="signup-name"
-          name="name"
-          type="text"
-          autoComplete="name"
-          placeholder="Musa Abdullahi"
-          className={INPUT_CLASS}
-        />
-      </div>
-
-      <div>
-        <label htmlFor="signup-identifier" className="block text-sm font-medium text-fp-text">
-          Phone number or email
-        </label>
-        <input
-          id="signup-identifier"
-          name="identifier"
-          type="text"
-          autoComplete="username"
-          placeholder="0801 234 5678 or you@example.com"
-          className={INPUT_CLASS}
-        />
-      </div>
-
-      <div>
-        <label htmlFor="signup-role" className="block text-sm font-medium text-fp-text">
-          Account role
-        </label>
-        <select id="signup-role" name="role" defaultValue="farmer" className={INPUT_CLASS}>
-          <option value="farmer">Farmer</option>
-          <option value="buyer">Buyer</option>
-          <option value="both">Both Farmer and Buyer</option>
-        </select>
-      </div>
-
-      <div>
-        <label htmlFor="signup-password" className="block text-sm font-medium text-fp-text">
-          Password
-        </label>
-        <input
-          id="signup-password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          placeholder="Create a password"
-          className={INPUT_CLASS}
-        />
-      </div>
-
-      <button type="submit" className={PRIMARY_BTN_CLASS}>
-        Create Account
-      </button>
-
-      <Link href="/dashboard" className={SECONDARY_LINK_CLASS}>
-        Continue to Dashboard (Preview)
-      </Link>
-
-      <p className="pt-2 text-center text-sm text-fp-text-muted">
-        Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-fp-green hover:underline">
-          Login
-        </Link>
-      </p>
-    </form>
-  );
+  return <PhoneOtpForm mode="signup" />;
 }

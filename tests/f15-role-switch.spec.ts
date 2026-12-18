@@ -1,0 +1,59 @@
+import { expect, test } from "@playwright/test";
+
+function makeTestPhone(): string {
+  const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
+  return `+234800${suffix}`;
+}
+
+test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
+  test("F15: user with both roles switches between Farmer and Buyer views in 2 taps", async ({
+    page,
+  }) => {
+    const phone = makeTestPhone();
+
+    await page.goto("/signup");
+    await page.getByLabel("Mobile phone number").fill(phone);
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+
+    const otpCode = (await page.getByTestId("dev-otp-code").textContent())?.trim() ?? "";
+    await page.getByLabel("6-digit SMS code").fill(otpCode);
+    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
+
+    await page.getByLabel("Your name").fill("Alhaji Sani");
+    await page.getByLabel("State").fill("Kano");
+    await page.getByLabel("Local Government Area (LGA)").fill("Nasarawa");
+    await page.getByLabel(/Both Farmer & Buyer/).check();
+    await page.getByRole("button", { name: "Continue to FarmPulse" }).click();
+    await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });
+
+    // Starts in Farmer view with Farmer bottom nav tabs
+    await expect(page.getByRole("heading", { name: "Farmer Dashboard" })).toBeVisible();
+    const bottomNav = page.getByRole("navigation", { name: "Bottom navigation" });
+    await expect(bottomNav).toContainText("AI Chat");
+    await expect(bottomNav).toContainText("Crops");
+
+    // 2 taps: Tap 1 -> Profile role menu, Tap 2 -> Buyer View
+    await page.getByRole("button", { name: "Profile role menu" }).click();
+    await page.getByRole("menuitem", { name: "Buyer View" }).click();
+
+    await expect(page.getByRole("heading", { name: "Buyer Marketplace" })).toBeVisible();
+    await expect(bottomNav).toContainText("Marketplace");
+    await expect(bottomNav).toContainText("Saved");
+
+    const buyerOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(buyerOverflow).toBe(false);
+
+    // Persists Buyer role across page reload
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Buyer Marketplace" })).toBeVisible();
+
+    // 2 taps back to Farmer View
+    await page.getByRole("button", { name: "Profile role menu" }).click();
+    await page.getByRole("menuitem", { name: "Farmer View" }).click();
+    await expect(page.getByRole("heading", { name: "Farmer Dashboard" })).toBeVisible();
+    await expect(bottomNav).toContainText("AI Chat");
+  });
+});

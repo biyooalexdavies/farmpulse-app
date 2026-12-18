@@ -1,0 +1,31 @@
+# FarmPulse
+
+> FarmPulse is a mobile-first Progressive Web App (PWA) built around a voice-and-text AI chat assistant that helps smallholder farmers log any crop offline or online, receive grounded agronomy guidance, and sell harvests to verified buyers with escrow protection and delivery logistics.
+
+FarmPulse unifies three daily agricultural workflows inside one lightweight web application accessible from entry-level smartphones and desktop browsers:
+
+- **Voice & Offline Crop Tracking:** Farmers register any crop plot, record planting dates, input expenses, pest sightings, and harvest weights via English text or short voice notes, with automatic offline queueing and sync when connectivity returns.
+- **Grounded Agronomy Guidance:** AI chat and crop photo inspection grounded in verified national agricultural extension manuals, with plain-English numbered steps, 18+ chemical safety gates, PPE notices, and human extension escalation when symptoms are unclear.
+- **Escrow-Protected Farm Marketplace:** Dual-role accounts (Farmer Profile and Buyer Profile) let farmers publish live-photo harvest listings and let verified buyers place orders funded in escrow, choose booked delivery logistics or self-pickup, and release payouts upon 6-digit Proof-of-Delivery confirmation.
+
+## Key Pages
+
+- [Home](https://farmpulse.app/): Product overview, core value proposition, and free account sign-up.
+- [Pricing](https://farmpulse.app/pricing): Farmer Free, Pro Farmer, and Verified Buyer escrow commission plans.
+- [About](https://farmpulse.app/about): Mission, voice-first crop records, grounded agronomy guidance, and escrow protection.
+- [Testimonials](https://farmpulse.app/testimonials): Stories showing how smallholder farmers and commercial buyers use FarmPulse.
+- [FAQ](https://farmpulse.app/faq): Answers on offline logging, dual-role accounts, escrow payment protection, and PWA installation.
+
+## Account Access
+
+- [Sign Up](https://farmpulse.app/signup): Passwordless registration using a mobile phone number and 6-digit SMS OTP.
+- [Login](https://farmpulse.app/login): Passwordless login for existing Farmer and Buyer accounts.
+
+## Core Capabilities
+
+- Works offline in 2G/3G field zones for crop plotting, text logs, and short voice notes.
+- Supports English text chat, voice-note transcription, spoken audio replies, and crop photo inspection.
+- Enforces safety guardrails including an 18+ confirmation gate before chemical handling instructions.
+- Protects harvest sales with ring-fenced escrow holds, 6h/12h stock confirmation windows, and split-window dispute resolution (4 hours for perishables, 24 hours for dry crops).
+- Provides Low-Data Mode to minimize bandwidth usage on rural connections.
+
