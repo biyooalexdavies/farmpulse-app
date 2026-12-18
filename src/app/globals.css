@@ -14,6 +14,9 @@
   --fp-green-hover: #166534;
   --fp-green-soft: #e6f4ea;
   --fp-on-green: #ffffff;
+  --fp-tracking-base: clamp(-0.6px, calc(-0.36px - 0.02vw), -0.38px);
+  --fp-tracking-heading: clamp(-1.2px, calc(-0.45px - 0.06vw), -0.55px);
+  --fp-tracking-tighter: clamp(-1.4px, calc(-0.55px - 0.08vw), -0.65px);
 }
 
 @theme inline {
@@ -26,14 +29,39 @@
   --color-fp-green-hover: var(--fp-green-hover);
   --color-fp-green-soft: var(--fp-green-soft);
   --color-fp-on-green: var(--fp-on-green);
+  --font-sans: var(--font-google-sans), "Google Sans", system-ui, -apple-system, sans-serif;
+  --tracking-tighter: var(--fp-tracking-tighter);
+  --tracking-tight: var(--fp-tracking-heading);
+  --tracking-normal: var(--fp-tracking-base);
 }
 
 html,
 body {
   background-color: var(--fp-bg);
   color: var(--fp-text);
+  font-family: var(--font-sans);
+  letter-spacing: var(--fp-tracking-base);
   margin: 0;
   padding: 0;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    letter-spacing: var(--fp-tracking-heading);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    letter-spacing: inherit;
+  }
 }

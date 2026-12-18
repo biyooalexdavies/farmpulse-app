@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Google_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import {
   buildStructuredDataJson,
@@ -9,6 +10,14 @@ import {
   SITE_URL,
 } from "@/lib/seo";
 import "./globals.css";
+
+const googleSans = Google_Sans({
+  subsets: ["latin"],
+  weight: "variable",
+  variable: "--font-google-sans",
+  display: "swap",
+  adjustFontFallback: false,
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -66,8 +75,8 @@ interface RootLayoutProps {
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-fp-bg text-fp-text antialiased">
+    <html lang="en" className={googleSans.variable}>
+      <body className="min-h-screen bg-fp-bg font-sans text-fp-text antialiased">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: buildStructuredDataJson() }}
