@@ -53,7 +53,7 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
 
   async function handleSignOut() {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
+    router.replace("/auth");
   }
 
   return (
@@ -119,6 +119,8 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
               <button
                 type="button"
                 aria-expanded={roleMenuOpen}
+                aria-haspopup="menu"
+                aria-controls="profile-role-menu"
                 aria-label="Profile role menu"
                 disabled={switchingRole}
                 onClick={() => setRoleMenuOpen((prev) => !prev)}
@@ -130,6 +132,7 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
 
               {roleMenuOpen ? (
                 <div
+                  id="profile-role-menu"
                   role="menu"
                   aria-label="Switch account role"
                   className="absolute right-0 z-30 mt-2 w-48 rounded-lg border border-fp-border bg-fp-bg p-1 shadow-md"
@@ -164,7 +167,11 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
 
         {user.activeRole === "FARMER" ? (
           <div className="border-t border-fp-border bg-fp-bg px-4 py-3">
-            <form onSubmit={handleSubmit} className="mx-auto flex max-w-3xl items-center gap-2">
+            <form
+              onSubmit={handleSubmit}
+              aria-label="FarmPulse AI chat"
+              className="mx-auto flex max-w-3xl items-center gap-2"
+            >
               <label htmlFor="dashboard-chat-input" className="sr-only">
                 Ask FarmPulse AI
               </label>
@@ -179,7 +186,8 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
               />
               <button
                 type="submit"
-                className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-fp-green px-5 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover"
+                disabled={prompt.trim().length === 0}
+                className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-fp-green px-5 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:opacity-60"
               >
                 Send
               </button>
@@ -192,14 +200,16 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
           className="grid grid-cols-4 border-t border-fp-border bg-fp-bg md:hidden"
         >
           {bottomTabs.map((tab, index) => (
-            <span
+            <button
               key={tab}
-              className={`flex min-h-12 items-center justify-center px-1 text-xs font-semibold ${
+              type="button"
+              aria-current={index === 0 ? "page" : undefined}
+              className={`flex min-h-12 cursor-pointer items-center justify-center px-1 text-xs font-semibold ${
                 index === 0 ? "bg-fp-green-soft text-fp-green" : "text-fp-text-muted"
               }`}
             >
               {tab}
-            </span>
+            </button>
           ))}
         </nav>
       </div>

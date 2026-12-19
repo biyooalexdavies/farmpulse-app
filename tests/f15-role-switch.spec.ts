@@ -11,7 +11,8 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
   }) => {
     const phone = makeTestPhone();
 
-    await page.goto("/signup");
+    await page.goto("/auth");
+    await page.getByRole("button", { name: "Sign Up" }).click();
     await page.getByLabel("Mobile phone number").fill(phone);
     await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
 
@@ -34,12 +35,19 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
     await expect(bottomNav).toContainText("Crops");
 
     // 2 taps: Tap 1 -> Profile role menu, Tap 2 -> Buyer View
-    await page.getByRole("button", { name: "Profile role menu" }).click();
+    const roleMenuBtn = page.getByRole("button", { name: "Profile role menu" });
+    await expect(roleMenuBtn).toHaveAttribute("aria-haspopup", "menu");
+    await expect(roleMenuBtn).toHaveAttribute("aria-controls", "profile-role-menu");
+    await roleMenuBtn.click();
     await page.getByRole("menuitem", { name: "Buyer View" }).click();
 
     await expect(page.getByRole("heading", { name: "Buyer Marketplace" })).toBeVisible();
     await expect(bottomNav).toContainText("Marketplace");
     await expect(bottomNav).toContainText("Saved");
+    await expect(bottomNav.getByRole("button", { name: "Marketplace" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
 
     const buyerOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

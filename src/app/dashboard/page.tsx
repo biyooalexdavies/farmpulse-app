@@ -33,7 +33,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DashboardPage() {
   const auth = await loadDashboardAuth();
   if (!auth) {
-    redirect("/login");
+    redirect("/auth");
   }
   if (!auth.user.onboardingComplete) {
     redirect("/onboarding");

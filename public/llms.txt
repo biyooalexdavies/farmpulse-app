@@ -14,8 +14,7 @@ FarmPulse unifies three daily agricultural workflows inside one lightweight web 
 
 ## Account Access
 
-- [Sign Up](https://farmpulse.app/signup): Passwordless registration using a mobile phone number and 6-digit SMS OTP.
-- [Login](https://farmpulse.app/login): Passwordless login for existing Farmer and Buyer accounts.
+- [Auth](https://farmpulse.app/auth): Unified passwordless sign-in, sign-up (6-digit SMS OTP), and account recovery page for Farmer and Buyer accounts.
 
 ## Core Capabilities
 

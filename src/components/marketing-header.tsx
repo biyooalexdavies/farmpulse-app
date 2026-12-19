@@ -76,13 +76,13 @@ export function MarketingHeader({ activeView, onSelectView }: MarketingHeaderPro
 
         <div className="hidden items-center gap-2 md:flex">
           <Link
-            href="/login"
+            href="/auth"
             className="inline-flex min-h-12 items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface"
           >
             Login
           </Link>
           <Link
-            href="/signup"
+            href="/auth"
             className="inline-flex min-h-12 items-center justify-center rounded-lg bg-fp-green px-4 text-sm font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover"
           >
             Sign Up
@@ -144,14 +144,14 @@ export function MarketingHeader({ activeView, onSelectView }: MarketingHeaderPro
             })}
             <div className="mt-2 flex flex-col gap-2 border-t border-fp-border pt-3">
               <Link
-                href="/login"
+                href="/auth"
                 onClick={() => setMenuOpen(false)}
                 className="inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-base font-semibold text-fp-text"
               >
                 Login
               </Link>
               <Link
-                href="/signup"
+                href="/auth"
                 onClick={() => setMenuOpen(false)}
                 className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green hover:bg-fp-green-hover"
               >

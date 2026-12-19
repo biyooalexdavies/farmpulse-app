@@ -57,17 +57,27 @@ export function OnboardingForm({ phone }: { phone: string }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form
+      onSubmit={handleSubmit}
+      aria-label="Profile onboarding"
+      aria-busy={busy}
+      className="space-y-4"
+    >
       <p className="text-xs font-medium text-fp-text-muted">Verified phone: {phone}</p>
 
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-fp-border bg-fp-surface p-3 text-sm font-medium text-fp-text"
-        >
-          {error}
-        </div>
-      ) : null}
+      <div
+        id="onboarding-error"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        className={
+          error
+            ? "rounded-lg border border-fp-border bg-fp-surface p-3 text-sm font-medium text-fp-text"
+            : "sr-only"
+        }
+      >
+        {error ?? ""}
+      </div>
 
       <div>
         <label htmlFor="onboarding-name" className="block text-sm font-medium text-fp-text">
@@ -77,7 +87,10 @@ export function OnboardingForm({ phone }: { phone: string }) {
           id="onboarding-name"
           name="name"
           type="text"
+          autoComplete="name"
           required
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "onboarding-error" : undefined}
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="Musa Abdullahi"
@@ -94,7 +107,10 @@ export function OnboardingForm({ phone }: { phone: string }) {
             id="onboarding-state"
             name="state"
             type="text"
+            autoComplete="address-level1"
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "onboarding-error" : undefined}
             value={stateName}
             onChange={(event) => setStateName(event.target.value)}
             placeholder="Kaduna"
@@ -109,7 +125,10 @@ export function OnboardingForm({ phone }: { phone: string }) {
             id="onboarding-lga"
             name="lga"
             type="text"
+            autoComplete="address-level2"
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? "onboarding-error" : undefined}
             value={lga}
             onChange={(event) => setLga(event.target.value)}
             placeholder="Zaria"

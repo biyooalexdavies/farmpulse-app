@@ -7,15 +7,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: ["/", "/llms.txt"],
-        disallow: [
-          "/api/",
-          "/dashboard",
-          "/onboarding",
-          "/login",
-          "/signup",
-          "/forgot-password",
-          "/reset-password",
-        ],
+        disallow: ["/api/", "/dashboard", "/onboarding", "/auth"],
       },
     ],
     sitemap: `${SITE_URL}/sitemap.xml`,

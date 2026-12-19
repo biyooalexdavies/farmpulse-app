@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const PUBLIC_ROUTES = ["/", "/login", "/signup", "/forgot-password", "/reset-password"] as const;
+const PUBLIC_ROUTES = ["/", "/auth"] as const;
 
 function makeTestPhone(): string {
   const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
@@ -20,16 +20,17 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     }
   });
 
-  test("unauthenticated /dashboard redirects to /login", async ({ page }) => {
+  test("unauthenticated /dashboard redirects to /auth", async ({ page }) => {
     await page.goto("/dashboard");
-    await expect(page).toHaveURL("/login");
+    await expect(page).toHaveURL("/auth");
   });
 
   test("authenticated dashboard has collapsible mobile sidebar, empty main area, and bottom chat input", async ({
     page,
   }) => {
     const phone = makeTestPhone();
-    await page.goto("/signup");
+    await page.goto("/auth");
+    await page.getByRole("button", { name: "Sign Up" }).click();
     await page.getByLabel("Mobile phone number").fill(phone);
     await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
 
@@ -66,6 +67,6 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     await expect(page.getByRole("navigation", { name: "Dashboard sidebar" })).toBeVisible();
 
     await page.getByRole("button", { name: "Sign Out" }).click();
-    await expect(page).toHaveURL("/login", { timeout: 15_000 });
+    await expect(page).toHaveURL("/auth", { timeout: 15_000 });
   });
 });

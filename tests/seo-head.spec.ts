@@ -2,10 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const EXPECTED_TITLES = [
   { path: "/", title: "FarmPulse — AI Crop Companion & Protected Farm Marketplace" },
-  { path: "/login", title: "Login | FarmPulse" },
-  { path: "/signup", title: "Sign Up | FarmPulse" },
-  { path: "/forgot-password", title: "Forgot Password | FarmPulse" },
-  { path: "/reset-password", title: "Reset Password | FarmPulse" },
+  { path: "/auth", title: "Login | FarmPulse" },
 ] as const;
 
 test.describe("SEO head, dynamic titles, Open Graph, favicons & llms.txt (360x800)", () => {
@@ -20,9 +17,9 @@ test.describe("SEO head, dynamic titles, Open Graph, favicons & llms.txt (360x80
       expect(hasOverflow).toBe(false);
     }
 
-    await page.goto("/login");
-    const loginRobots = await page.locator('meta[name="robots"]').getAttribute("content");
-    expect(loginRobots).toContain("noindex");
+    await page.goto("/auth");
+    const authRobots = await page.locator('meta[name="robots"]').getAttribute("content");
+    expect(authRobots).toContain("noindex");
   });
 
   test("homepage exposes SEO, llms.txt, structured data, Open Graph, Twitter, and favicon tags", async ({
@@ -122,5 +119,35 @@ test.describe("SEO head, dynamic titles, Open Graph, favicons & llms.txt (360x80
     expect(sitemapText).not.toContain("/pricing");
     expect(sitemapText).not.toContain("/about");
     expect(sitemapText).not.toContain("/faq");
+  });
+
+  test("serves PWA web app manifest linked in head with valid brand icons", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/");
+    const manifestHref = await page.locator('link[rel="manifest"]').getAttribute("href");
+    expect(manifestHref).toBe("/manifest.webmanifest");
+
+    const res = await request.get(manifestHref ?? "");
+    expect(res.status()).toBe(200);
+    const body = (await res.json()) as {
+      short_name?: string;
+      display?: string;
+      theme_color?: string;
+      start_url?: string;
+      icons?: Array<{ src: string }>;
+    };
+
+    expect(body.short_name).toBe("FarmPulse");
+    expect(body.display).toBe("standalone");
+    expect(body.theme_color).toBe("#15803d");
+    expect(body.start_url).toBe("/");
+    expect(body.icons?.length).toBeGreaterThanOrEqual(2);
+
+    for (const icon of body.icons ?? []) {
+      const iconRes = await request.get(icon.src);
+      expect(iconRes.status(), `Expected 200 for manifest icon ${icon.src}`).toBe(200);
+    }
   });
 });

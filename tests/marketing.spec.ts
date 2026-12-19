@@ -28,18 +28,35 @@ const MARKETING_VIEWS = [
   },
 ] as const;
 
+const POLICY_VIEWS = [
+  { label: "Privacy Policy", heading: "Privacy Policy", title: "Privacy Policy | FarmPulse" },
+  {
+    label: "Terms of Service",
+    heading: "Terms of Service",
+    title: "Terms of Service | FarmPulse",
+  },
+  { label: "Refund Policy", heading: "Refund Policy", title: "Refund Policy | FarmPulse" },
+] as const;
+
 const REMOVED_ROUTES = ["/pricing", "/testimonials", "/about", "/faq"] as const;
 
 test.describe("Single-URL marketing views & shared header (360x800)", () => {
-  test("homepage contains only the shared header and a full-viewport hero", async ({ page }) => {
+  test("homepage contains shared header, full-viewport hero, and legal footer", async ({
+    page,
+  }) => {
     await page.goto("/");
     await expect(page.locator("header")).toHaveCount(1);
     await expect(page.locator("main")).toHaveCount(1);
-    await expect(page.locator("footer")).toHaveCount(0);
+    await expect(page.locator("footer")).toHaveCount(1);
+
+    const footerNav = page.getByRole("navigation", { name: "Legal navigation" });
+    await expect(footerNav.getByRole("button", { name: "Privacy Policy" })).toBeVisible();
+    await expect(footerNav.getByRole("button", { name: "Terms of Service" })).toBeVisible();
+    await expect(footerNav.getByRole("button", { name: "Refund Policy" })).toBeVisible();
 
     const cta = page.getByRole("link", { name: "Get Started Free" });
     await expect(cta).toBeVisible();
-    await expect(cta).toHaveAttribute("href", "/signup");
+    await expect(cta).toHaveAttribute("href", "/auth");
 
     const metrics = await page.evaluate(() => ({
       scrollHeight: document.documentElement.scrollHeight,
@@ -47,6 +64,32 @@ test.describe("Single-URL marketing views & shared header (360x800)", () => {
     }));
     expect(metrics.scrollHeight).toBeGreaterThanOrEqual(metrics.viewportHeight);
     expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.viewportHeight + 2);
+  });
+
+  test("footer links render policy views conditionally while URL stays at root", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const rootUrl = "http://127.0.0.1:3000/";
+    const footerNav = page.getByRole("navigation", { name: "Legal navigation" });
+
+    for (const policy of POLICY_VIEWS) {
+      await footerNav.getByRole("button", { name: policy.label }).click();
+      await expect(page).toHaveURL(rootUrl);
+      await expect(page.getByRole("heading", { level: 1, name: policy.heading })).toBeVisible();
+      await expect(page).toHaveTitle(policy.title);
+
+      const hasOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(hasOverflow, `Expected zero horizontal overflow on ${policy.label}`).toBe(false);
+    }
+
+    await page.getByRole("button", { name: "Back to Home" }).click();
+    await expect(page).toHaveURL(rootUrl);
+    await expect(
+      page.getByRole("heading", { name: "Grow Smarter. Sell Every Harvest Safely." }),
+    ).toBeVisible();
   });
 
   test("mobile menu switches all views conditionally while URL stays at root", async ({ page }) => {
@@ -87,11 +130,8 @@ test.describe("Single-URL marketing views & shared header (360x800)", () => {
 
     await page.getByRole("button", { name: "Open navigation menu" }).click();
     const mobileNav = page.getByRole("navigation", { name: "Mobile navigation" });
-    await expect(mobileNav.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
-    await expect(mobileNav.getByRole("link", { name: "Sign Up" })).toHaveAttribute(
-      "href",
-      "/signup",
-    );
+    await expect(mobileNav.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/auth");
+    await expect(mobileNav.getByRole("link", { name: "Sign Up" })).toHaveAttribute("href", "/auth");
   });
 
   test("individual marketing sub-routes do not exist", async ({ request }) => {

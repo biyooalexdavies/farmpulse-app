@@ -10,18 +10,25 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     page,
   }) => {
     const phone = makeTestPhone();
-    await page.goto("/login");
+    await page.goto("/auth");
     await page.getByLabel("Mobile phone number").fill(phone);
     await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
 
     const otpCode = (await page.getByTestId("dev-otp-code").textContent())?.trim() ?? "";
     expect(otpCode).toMatch(/^\d{6}$/);
 
+    // Focus moves to the OTP input and links hint via aria-describedby
+    const otpInput = page.getByLabel("6-digit SMS code");
+    await expect(otpInput).toBeFocused();
+    await expect(otpInput).toHaveAttribute("aria-describedby", "login-otp-hint");
+
     // Invalid code should fail cleanly without signing in
     const wrongCode = otpCode === "000000" ? "111111" : "000000";
-    await page.getByLabel("6-digit SMS code").fill(wrongCode);
+    await otpInput.fill(wrongCode);
     await page.getByRole("button", { name: "Verify & Continue" }).click();
     await expect(page.getByText("Incorrect 6-digit code")).toBeVisible();
+    await expect(otpInput).toHaveAttribute("aria-invalid", "true");
+    await expect(otpInput).toHaveAttribute("aria-describedby", "login-otp-hint login-otp-error");
 
     // Valid code logs in and navigates to onboarding
     await page.getByLabel("6-digit SMS code").fill(otpCode);
@@ -47,10 +54,10 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     // Sign out revokes session
     await page.getByRole("button", { name: "Open sidebar" }).click();
     await page.getByRole("button", { name: "Sign Out" }).click();
-    await expect(page).toHaveURL("/login", { timeout: 15_000 });
+    await expect(page).toHaveURL("/auth", { timeout: 15_000 });
 
     await page.goto("/dashboard");
-    await expect(page).toHaveURL("/login");
+    await expect(page).toHaveURL("/auth");
   });
 
   test("F23: enforces max 5 OTP sends per 15-minute window (6th returns 429)", async ({

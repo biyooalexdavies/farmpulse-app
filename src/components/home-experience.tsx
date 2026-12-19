@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { MarketingHeader } from "@/components/marketing-header";
 import { MARKETING_VIEW_TITLES, type MarketingView } from "@/components/marketing-view-types";
 import { AboutView, FaqView, PricingView, TestimonialsView } from "@/components/marketing-views";
+import { PrivacyPolicyView, RefundPolicyView, TermsOfServiceView } from "@/components/policy-views";
+import { SiteFooter } from "@/components/site-footer";
 
 function HomeHero() {
   return (
@@ -18,7 +20,7 @@ function HomeHero() {
       </p>
       <div className="mt-8 flex justify-center">
         <Link
-          href="/signup"
+          href="/auth"
           className="inline-flex min-h-12 items-center justify-center rounded-lg bg-fp-green px-6 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover"
         >
           Get Started Free
@@ -53,7 +55,11 @@ export function HomeExperience() {
         ) : null}
         {activeView === "about" ? <AboutView onSelectView={handleSelectView} /> : null}
         {activeView === "faq" ? <FaqView /> : null}
+        {activeView === "privacy" ? <PrivacyPolicyView onSelectView={handleSelectView} /> : null}
+        {activeView === "terms" ? <TermsOfServiceView onSelectView={handleSelectView} /> : null}
+        {activeView === "refund" ? <RefundPolicyView onSelectView={handleSelectView} /> : null}
       </main>
+      <SiteFooter activeView={activeView} onSelectView={handleSelectView} />
     </div>
   );
 }

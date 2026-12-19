@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+
+export type AuthView = "login" | "signup" | "forgot-password" | "reset-password";
 
 const INPUT_CLASS =
   "mt-1 block min-h-12 w-full rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green";
@@ -25,7 +26,13 @@ interface OtpVerifyResponse {
   error?: string;
 }
 
-function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
+function PhoneOtpForm({
+  mode,
+  onSelectView,
+}: {
+  mode: "login" | "signup";
+  onSelectView: (view: AuthView) => void;
+}) {
   const [phone, setPhone] = useState("");
   const [normalizedPhone, setNormalizedPhone] = useState("");
   const [code, setCode] = useState("");
@@ -33,6 +40,24 @@ function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const hasMountedRef = useRef(false);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const otpInputRef = useRef<HTMLInputElement>(null);
+
+  const errorId = `${mode}-otp-error`;
+  const otpHintId = `${mode}-otp-hint`;
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
+    if (step === "code") {
+      otpInputRef.current?.focus();
+    } else {
+      phoneInputRef.current?.focus();
+    }
+  }, [step]);
 
   async function requestCode(targetPhone: string) {
     setBusy(true);
@@ -88,28 +113,41 @@ function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
 
   return (
     <div className="space-y-4">
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-fp-border bg-fp-surface p-3 text-sm font-medium text-fp-text"
-        >
-          {error}
-        </div>
-      ) : null}
+      <div
+        id={errorId}
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        className={
+          error
+            ? "rounded-lg border border-fp-border bg-fp-surface p-3 text-sm font-medium text-fp-text"
+            : "sr-only"
+        }
+      >
+        {error ?? ""}
+      </div>
 
       {step === "phone" ? (
-        <form onSubmit={handlePhoneSubmit} className="space-y-4">
+        <form
+          onSubmit={handlePhoneSubmit}
+          aria-label={mode === "login" ? "Login phone request" : "Signup phone request"}
+          aria-busy={busy}
+          className="space-y-4"
+        >
           <div>
             <label htmlFor={`${mode}-phone`} className="block text-sm font-medium text-fp-text">
               Mobile phone number
             </label>
             <input
+              ref={phoneInputRef}
               id={`${mode}-phone`}
               name="phone"
               type="tel"
               inputMode="tel"
               autoComplete="tel"
               required
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
               placeholder="0801 234 5678"
@@ -121,8 +159,13 @@ function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
           </button>
         </form>
       ) : (
-        <form onSubmit={handleCodeSubmit} className="space-y-4">
-          <p className="text-sm text-fp-text-muted">
+        <form
+          onSubmit={handleCodeSubmit}
+          aria-label="SMS verification"
+          aria-busy={busy}
+          className="space-y-4"
+        >
+          <p id={otpHintId} className="text-sm text-fp-text-muted">
             Enter the 6-digit SMS code sent to{" "}
             <strong className="text-fp-text">{normalizedPhone}</strong>.
           </p>
@@ -144,13 +187,19 @@ function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
               6-digit SMS code
             </label>
             <input
+              ref={otpInputRef}
               id={`${mode}-otp`}
               name="code"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
+              minLength={6}
               maxLength={6}
+              pattern="[0-9]{6}"
+              title="Enter the 6-digit numeric code"
               required
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${otpHintId} ${errorId}` : otpHintId}
               value={code}
               onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
               placeholder="123456"
@@ -193,22 +242,34 @@ function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
           <>
             <p>
               New to FarmPulse?{" "}
-              <Link href="/signup" className="font-semibold text-fp-green hover:underline">
+              <button
+                type="button"
+                onClick={() => onSelectView("signup")}
+                className="cursor-pointer font-semibold text-fp-green hover:underline"
+              >
                 Sign Up
-              </Link>
+              </button>
             </p>
             <p>
-              <Link href="/forgot-password" className="font-medium text-fp-green hover:underline">
+              <button
+                type="button"
+                onClick={() => onSelectView("forgot-password")}
+                className="cursor-pointer font-medium text-fp-green hover:underline"
+              >
                 Trouble signing in?
-              </Link>
+              </button>
             </p>
           </>
         ) : (
           <p>
             Already have an account?{" "}
-            <Link href="/login" className="font-semibold text-fp-green hover:underline">
+            <button
+              type="button"
+              onClick={() => onSelectView("login")}
+              className="cursor-pointer font-semibold text-fp-green hover:underline"
+            >
               Login
-            </Link>
+            </button>
           </p>
         )}
       </div>
@@ -216,10 +277,10 @@ function PhoneOtpForm({ mode }: { mode: "login" | "signup" }) {
   );
 }
 
-export function LoginForm() {
-  return <PhoneOtpForm mode="login" />;
+export function LoginForm({ onSelectView }: { onSelectView: (view: AuthView) => void }) {
+  return <PhoneOtpForm mode="login" onSelectView={onSelectView} />;
 }
 
-export function SignupForm() {
-  return <PhoneOtpForm mode="signup" />;
+export function SignupForm({ onSelectView }: { onSelectView: (view: AuthView) => void }) {
+  return <PhoneOtpForm mode="signup" onSelectView={onSelectView} />;
 }

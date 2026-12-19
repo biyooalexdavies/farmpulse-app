@@ -15,7 +15,7 @@ export const metadata: Metadata = buildPageMetadata({
 export default async function OnboardingPage() {
   const auth = await getAuthenticatedContext();
   if (!auth) {
-    redirect("/login");
+    redirect("/auth");
   }
   if (auth.user.onboardingComplete) {
     redirect("/dashboard");

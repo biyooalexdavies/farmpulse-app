@@ -151,7 +151,7 @@ export function PricingView({ onSelectView }: ViewProps) {
               </ul>
             </div>
             <Link
-              href="/signup"
+              href="/auth"
               className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-fp-green px-4 text-sm font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover"
             >
               {plan.ctaLabel}
@@ -207,7 +207,7 @@ export function TestimonialsView({ onSelectView }: ViewProps) {
       </div>
       <div className="mt-10 flex flex-wrap gap-3">
         <Link
-          href="/signup"
+          href="/auth"
           className="inline-flex min-h-12 items-center justify-center rounded-lg bg-fp-green px-6 text-sm font-semibold text-fp-on-green hover:bg-fp-green-hover"
         >
           Get Started Free
@@ -245,7 +245,7 @@ export function AboutView({ onSelectView }: ViewProps) {
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Link
-            href="/signup"
+            href="/auth"
             className="inline-flex min-h-12 items-center justify-center rounded-lg bg-fp-green px-5 text-sm font-semibold text-fp-on-green hover:bg-fp-green-hover"
           >
             Sign Up
@@ -284,13 +284,13 @@ export function FaqView() {
       </div>
       <div className="mt-10 flex flex-wrap gap-3">
         <Link
-          href="/signup"
+          href="/auth"
           className="inline-flex min-h-12 items-center justify-center rounded-lg bg-fp-green px-6 text-sm font-semibold text-fp-on-green hover:bg-fp-green-hover"
         >
           Create Free Account
         </Link>
         <Link
-          href="/login"
+          href="/auth"
           className="inline-flex min-h-12 items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-6 text-sm font-semibold text-fp-text hover:bg-fp-surface"
         >
           Login
