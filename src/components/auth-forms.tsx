@@ -210,7 +210,7 @@ function PhoneOtpForm({
   function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedPhone = phone.trim();
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
     setPhone(trimmedPhone);
     if (isSignup) {
       setEmail(trimmedEmail);

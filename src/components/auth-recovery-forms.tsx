@@ -24,9 +24,10 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmedIdentifier = identifier.trim();
-    setIdentifier(trimmedIdentifier);
-    if (trimmedIdentifier.length < 5) {
+    const rawTrimmed = identifier.trim();
+    const normalizedIdentifier = rawTrimmed.includes("@") ? rawTrimmed.toLowerCase() : rawTrimmed;
+    setIdentifier(normalizedIdentifier);
+    if (normalizedIdentifier.length < 5) {
       setSubmitted(false);
       setError("Enter a valid phone number or email address.");
       return;

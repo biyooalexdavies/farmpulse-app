@@ -138,10 +138,10 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     await expect(submitBtn).toBeDisabled();
     expect(requestCount).toBe(0);
 
-    // Valid email with surrounding spaces hides message, enables submit, and trims on blur
-    await emailInput.fill(`  ${email}  `);
+    // Valid uppercase email with surrounding spaces hides message, trims on blur, and lowercases on submit
+    await emailInput.fill(`  ${email.toUpperCase()}  `);
     await emailInput.blur();
-    await expect(emailInput).toHaveValue(email);
+    await expect(emailInput).toHaveValue(email.toUpperCase());
     await expect(page.getByText("Enter a valid email address")).toBeHidden();
     await expect(emailInput).toHaveAttribute("aria-invalid", "false");
     await expect(submitBtn).toBeEnabled();
