@@ -33,14 +33,20 @@ export function OnboardingForm({ phone }: { phone: string }) {
     event.preventDefault();
     setBusy(true);
     setError(null);
+    const trimmedName = name.trim();
+    const trimmedState = stateName.trim();
+    const trimmedLga = lga.trim();
+    setName(trimmedName);
+    setStateName(trimmedState);
+    setLga(trimmedLga);
     try {
       const res = await fetch("/api/auth/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name,
-          state: stateName,
-          lga,
+          name: trimmedName,
+          state: trimmedState,
+          lga: trimmedLga,
           roleSelection,
           lowDataMode,
         }),
@@ -95,6 +101,7 @@ export function OnboardingForm({ phone }: { phone: string }) {
           aria-describedby={error ? "onboarding-error" : undefined}
           value={name}
           onChange={(event) => setName(event.target.value)}
+          onBlur={() => setName((prev) => prev.trim())}
           placeholder="Musa Abdullahi"
           className={INPUT_CLASS}
         />
@@ -115,6 +122,7 @@ export function OnboardingForm({ phone }: { phone: string }) {
             aria-describedby={error ? "onboarding-error" : undefined}
             value={stateName}
             onChange={(event) => setStateName(event.target.value)}
+            onBlur={() => setStateName((prev) => prev.trim())}
             placeholder="Kaduna"
             className={INPUT_CLASS}
           />
@@ -133,6 +141,7 @@ export function OnboardingForm({ phone }: { phone: string }) {
             aria-describedby={error ? "onboarding-error" : undefined}
             value={lga}
             onChange={(event) => setLga(event.target.value)}
+            onBlur={() => setLga((prev) => prev.trim())}
             placeholder="Zaria"
             className={INPUT_CLASS}
           />

@@ -24,7 +24,9 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isIdentifierValid) {
+    const trimmedIdentifier = identifier.trim();
+    setIdentifier(trimmedIdentifier);
+    if (trimmedIdentifier.length < 5) {
       setSubmitted(false);
       setError("Enter a valid phone number or email address.");
       return;
@@ -63,6 +65,7 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
           aria-describedby={error ? "forgot-error" : undefined}
           value={identifier}
           onChange={(event) => setIdentifier(event.target.value)}
+          onBlur={() => setIdentifier((prev) => prev.trim())}
           placeholder="0801 234 5678 or you@example.com"
           className={INPUT_CLASS}
         />
@@ -114,16 +117,20 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [updated, setUpdated] = useState(false);
-  const isPasswordValid = password.length >= 8 && password === confirmPassword;
+  const trimmedPassword = password.trim();
+  const trimmedConfirm = confirmPassword.trim();
+  const isPasswordValid = trimmedPassword.length >= 8 && trimmedPassword === trimmedConfirm;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (password.length < 8) {
+    setPassword(trimmedPassword);
+    setConfirmPassword(trimmedConfirm);
+    if (trimmedPassword.length < 8) {
       setUpdated(false);
       setError("Password must be at least 8 characters long.");
       return;
     }
-    if (password !== confirmPassword) {
+    if (trimmedPassword !== trimmedConfirm) {
       setUpdated(false);
       setError("Passwords do not match. Re-enter both fields.");
       return;
@@ -162,6 +169,7 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
           aria-describedby={error ? "reset-error" : undefined}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
+          onBlur={() => setPassword((prev) => prev.trim())}
           placeholder="At least 8 characters"
           className={INPUT_CLASS}
         />
@@ -181,6 +189,7 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
           aria-describedby={error ? "reset-error" : undefined}
           value={confirmPassword}
           onChange={(event) => setConfirmPassword(event.target.value)}
+          onBlur={() => setConfirmPassword((prev) => prev.trim())}
           placeholder="Re-enter your new password"
           className={INPUT_CLASS}
         />

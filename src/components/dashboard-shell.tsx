@@ -177,6 +177,7 @@ function DashboardShellContent() {
                 type="text"
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
+                onBlur={() => setPrompt((prev) => prev.trim())}
                 placeholder="Ask about your crops or log an activity..."
                 className="min-h-12 min-w-0 flex-1 rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green"
               />

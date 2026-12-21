@@ -209,6 +209,12 @@ function PhoneOtpForm({
 
   function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const trimmedPhone = phone.trim();
+    const trimmedEmail = email.trim();
+    setPhone(trimmedPhone);
+    if (isSignup) {
+      setEmail(trimmedEmail);
+    }
     if (!isPhoneValid) {
       setAttemptedSubmit(true);
       phoneInputRef.current?.focus();
@@ -219,7 +225,7 @@ function PhoneOtpForm({
       emailInputRef.current?.focus();
       return;
     }
-    void requestCode(phone);
+    void requestCode(trimmedPhone);
   }
 
   return (
@@ -263,6 +269,7 @@ function PhoneOtpForm({
                 aria-describedby={emailDescribedBy}
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
+                onBlur={() => setEmail((prev) => prev.trim())}
                 placeholder="musa@example.com"
                 className={INPUT_CLASS}
               />
@@ -294,6 +301,7 @@ function PhoneOtpForm({
               aria-describedby={phoneDescribedBy}
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
+              onBlur={() => setPhone((prev) => prev.trim())}
               placeholder="0801 234 5678"
               className={INPUT_CLASS}
             />

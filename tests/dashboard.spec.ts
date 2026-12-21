@@ -69,7 +69,10 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     await expect(chatInput).toBeVisible();
     await expect(sendButton).toBeVisible();
 
-    await chatInput.fill("Planted maize today");
+    await expect(async () => {
+      await chatInput.fill("Planted maize today");
+      await expect(sendButton).toBeEnabled();
+    }).toPass();
     await sendButton.click();
     await expect(chatInput).toHaveValue("");
 

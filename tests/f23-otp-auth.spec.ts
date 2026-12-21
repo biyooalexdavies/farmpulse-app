@@ -99,8 +99,10 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     await expect(submitBtn).toBeDisabled();
     expect(requestCount).toBe(0);
 
-    // Valid phone number clears the inline validation message and enables submit immediately
-    await phoneInput.fill("0801 234 5678");
+    // Valid phone number with surrounding spaces clears message, enables submit, and trims on blur
+    await phoneInput.fill("  0801 234 5678  ");
+    await phoneInput.blur();
+    await expect(phoneInput).toHaveValue("0801 234 5678");
     await expect(page.getByText("Enter a valid mobile phone number")).toBeHidden();
     await expect(phoneInput).toHaveAttribute("aria-invalid", "false");
     await expect(submitBtn).toBeEnabled();
@@ -136,8 +138,10 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     await expect(submitBtn).toBeDisabled();
     expect(requestCount).toBe(0);
 
-    // Valid email hides message and enables submit immediately
-    await emailInput.fill(email);
+    // Valid email with surrounding spaces hides message, enables submit, and trims on blur
+    await emailInput.fill(`  ${email}  `);
+    await emailInput.blur();
+    await expect(emailInput).toHaveValue(email);
     await expect(page.getByText("Enter a valid email address")).toBeHidden();
     await expect(emailInput).toHaveAttribute("aria-invalid", "false");
     await expect(submitBtn).toBeEnabled();
