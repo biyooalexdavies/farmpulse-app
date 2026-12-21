@@ -25,8 +25,11 @@ test.describe("Single /auth page & conditional forms (360x800)", () => {
     await expect(page).toHaveTitle("Forgot Password | FarmPulse");
     await checkOverflow("forgot-password");
 
+    const sendResetBtn = page.getByRole("button", { name: "Send Reset Link" });
+    await expect(sendResetBtn).toBeDisabled();
     await page.getByLabel("Phone number or email").fill("0801 234 5678");
-    await page.getByRole("button", { name: "Send Reset Link" }).click();
+    await expect(sendResetBtn).toBeEnabled();
+    await sendResetBtn.click();
     await expect(page.getByText("Reset instructions prepared for 0801 234 5678.")).toBeVisible();
 
     await page.getByRole("button", { name: "Go to Reset Password" }).click();
@@ -35,22 +38,23 @@ test.describe("Single /auth page & conditional forms (360x800)", () => {
     await expect(page).toHaveTitle("Reset Password | FarmPulse");
     await checkOverflow("reset-password");
 
-    // Validates password length & match with accessible error state
+    // Keeps Update Password disabled until both fields match with 8+ characters
     const newPasswordInput = page.getByLabel("New password", { exact: true });
     const confirmPasswordInput = page.getByLabel("Confirm new password", { exact: true });
+    const updateBtn = page.getByRole("button", { name: "Update Password" });
+    await expect(updateBtn).toBeDisabled();
+
     await newPasswordInput.fill("short");
     await confirmPasswordInput.fill("short");
-    await page.getByRole("button", { name: "Update Password" }).click();
-    await expect(page.getByText("at least 8 characters")).toBeVisible();
-    await expect(newPasswordInput).toHaveAttribute("aria-invalid", "true");
+    await expect(updateBtn).toBeDisabled();
 
     await newPasswordInput.fill("StrongPass123");
     await confirmPasswordInput.fill("Mismatch123");
-    await page.getByRole("button", { name: "Update Password" }).click();
-    await expect(page.getByText("Passwords do not match.")).toBeVisible();
+    await expect(updateBtn).toBeDisabled();
 
     await confirmPasswordInput.fill("StrongPass123");
-    await page.getByRole("button", { name: "Update Password" }).click();
+    await expect(updateBtn).toBeEnabled();
+    await updateBtn.click();
     await expect(page.getByText("Preview complete.")).toBeVisible();
 
     await page.getByRole("button", { name: "Back to Login" }).click();

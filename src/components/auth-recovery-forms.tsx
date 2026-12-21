@@ -7,7 +7,7 @@ const INPUT_CLASS =
   "mt-1 block min-h-12 w-full rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green";
 
 const PRIMARY_BTN_CLASS =
-  "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover";
+  "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:cursor-not-allowed disabled:opacity-60";
 
 const SECONDARY_BTN_CLASS =
   "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface";
@@ -20,10 +20,11 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
   const [identifier, setIdentifier] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const isIdentifierValid = identifier.trim().length >= 5;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (identifier.trim().length < 5) {
+    if (!isIdentifierValid) {
       setSubmitted(false);
       setError("Enter a valid phone number or email address.");
       return;
@@ -67,7 +68,7 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
         />
       </div>
 
-      <button type="submit" className={PRIMARY_BTN_CLASS}>
+      <button type="submit" disabled={!isIdentifierValid} className={PRIMARY_BTN_CLASS}>
         Send Reset Link
       </button>
 
@@ -113,6 +114,7 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [updated, setUpdated] = useState(false);
+  const isPasswordValid = password.length >= 8 && password === confirmPassword;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -184,7 +186,7 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
         />
       </div>
 
-      <button type="submit" className={PRIMARY_BTN_CLASS}>
+      <button type="submit" disabled={!isPasswordValid} className={PRIMARY_BTN_CLASS}>
         Update Password
       </button>
 

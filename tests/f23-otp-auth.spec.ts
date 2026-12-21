@@ -16,8 +16,12 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
   }) => {
     const phone = makeTestPhone();
     await page.goto("/auth");
-    await page.getByLabel("Mobile phone number").fill(phone);
-    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    const sendBtn = page.getByRole("button", { name: "Send 6-Digit SMS Code" });
+    await expect(async () => {
+      await page.getByLabel("Mobile phone number").fill(phone);
+      await expect(sendBtn).toBeEnabled();
+    }).toPass();
+    await sendBtn.click();
 
     const otpCode = (await page.getByTestId("dev-otp-code").textContent())?.trim() ?? "";
     expect(otpCode).toMatch(/^\d{6}$/);
@@ -45,10 +49,14 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     );
     expect(onboardingOverflow).toBe(false);
 
-    await page.getByLabel("Your name").fill("Chidinma Okafor");
-    await page.getByLabel("State").fill("Ogun");
-    await page.getByLabel("Local Government Area (LGA)").fill("Abeokuta South");
-    await page.getByRole("button", { name: "Continue to FarmPulse" }).click();
+    const continueBtn = page.getByRole("button", { name: "Continue to FarmPulse" });
+    await expect(async () => {
+      await page.getByLabel("Your name").fill("Chidinma Okafor");
+      await page.getByLabel("State").fill("Ogun");
+      await page.getByLabel("Local Government Area (LGA)").fill("Abeokuta South");
+      await expect(continueBtn).toBeEnabled();
+    }).toPass();
+    await continueBtn.click();
     await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });
 
     // Session persists across reload
@@ -76,26 +84,26 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
 
     await page.goto("/auth");
     const phoneInput = page.getByLabel("Mobile phone number");
+    const submitBtn = page.getByRole("button", { name: "Send 6-Digit SMS Code" });
     await expect(phoneInput).toHaveAttribute("type", "tel");
     await expect(phoneInput).toHaveAttribute("inputmode", "tel");
     await expect(phoneInput).toHaveAttribute("required", "");
 
-    // Empty submission is blocked and displays inline message
-    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
-    await expect(page.getByText("Enter a valid mobile phone number")).toBeVisible();
-    await expect(phoneInput).toHaveAttribute("aria-invalid", "true");
+    // Empty state keeps submit button disabled
+    await expect(submitBtn).toBeDisabled();
     expect(requestCount).toBe(0);
 
-    // Partial/invalid typing shows inline validation message
+    // Partial/invalid typing shows inline validation message and keeps button disabled
     await phoneInput.fill("0801");
     await expect(page.getByText("Enter a valid mobile phone number")).toBeVisible();
-    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    await expect(submitBtn).toBeDisabled();
     expect(requestCount).toBe(0);
 
-    // Valid phone number clears the inline validation message immediately
+    // Valid phone number clears the inline validation message and enables submit immediately
     await phoneInput.fill("0801 234 5678");
     await expect(page.getByText("Enter a valid mobile phone number")).toBeHidden();
     await expect(phoneInput).toHaveAttribute("aria-invalid", "false");
+    await expect(submitBtn).toBeEnabled();
   });
 
   test("F23: validates email live on Sign Up and saves email to database", async ({ page }) => {
@@ -112,33 +120,36 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     await page.getByRole("button", { name: "Sign Up" }).click();
 
     const emailInput = page.getByLabel("Email address");
+    const submitBtn = page.getByRole("button", { name: "Send 6-Digit SMS Code" });
     await expect(emailInput).toHaveAttribute("type", "email");
     await expect(emailInput).toHaveAttribute("inputmode", "email");
     await expect(emailInput).toHaveAttribute("required", "");
 
-    // Empty submission blocked
+    // Empty email keeps submit disabled even with a valid phone number
     await page.getByLabel("Mobile phone number").fill(phone);
-    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
-    await expect(page.getByText("Enter a valid email address")).toBeVisible();
-    await expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    await expect(submitBtn).toBeDisabled();
     expect(requestCount).toBe(0);
 
-    // Invalid email typing shows inline message
+    // Invalid email typing shows inline message and keeps submit disabled
     await emailInput.fill("bad@");
     await expect(page.getByText("Enter a valid email address")).toBeVisible();
-    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    await expect(submitBtn).toBeDisabled();
     expect(requestCount).toBe(0);
 
-    // Valid email hides message immediately
+    // Valid email hides message and enables submit immediately
     await emailInput.fill(email);
     await expect(page.getByText("Enter a valid email address")).toBeHidden();
     await expect(emailInput).toHaveAttribute("aria-invalid", "false");
+    await expect(submitBtn).toBeEnabled();
 
     // Completing OTP verification persists email in Supabase User table
-    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    await submitBtn.click();
+    const verifyBtn = page.getByRole("button", { name: "Verify & Continue" });
+    await expect(verifyBtn).toBeDisabled();
     const otpCode = (await page.getByTestId("dev-otp-code").textContent())?.trim() ?? "";
     await page.getByLabel("6-digit SMS code").fill(otpCode);
-    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await expect(verifyBtn).toBeEnabled();
+    await verifyBtn.click();
     await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
 
     const meRes = await page.request.get("/api/auth/me");
@@ -152,8 +163,12 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
   }) => {
     const phone = makeTestPhone();
     await page.goto("/auth");
-    await page.getByLabel("Mobile phone number").fill(phone);
-    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    const sendBtn = page.getByRole("button", { name: "Send 6-Digit SMS Code" });
+    await expect(async () => {
+      await page.getByLabel("Mobile phone number").fill(phone);
+      await expect(sendBtn).toBeEnabled();
+    }).toPass();
+    await sendBtn.click();
 
     await expect(page.getByTestId("otp-expiry-timer")).toContainText("Expires in");
     await expect(page.getByRole("button", { name: /Resend in \d+s/ })).toBeDisabled();

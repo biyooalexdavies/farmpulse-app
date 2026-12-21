@@ -45,10 +45,14 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     await page.getByRole("button", { name: "Verify & Continue" }).click();
     await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
 
-    await page.getByLabel("Your name").fill("Musa Test");
-    await page.getByLabel("State").fill("Kaduna");
-    await page.getByLabel("Local Government Area (LGA)").fill("Zaria");
-    await page.getByRole("button", { name: "Continue to FarmPulse" }).click();
+    const continueBtn = page.getByRole("button", { name: "Continue to FarmPulse" });
+    await expect(async () => {
+      await page.getByLabel("Your name").fill("Musa Test");
+      await page.getByLabel("State").fill("Kaduna");
+      await page.getByLabel("Local Government Area (LGA)").fill("Zaria");
+      await expect(continueBtn).toBeEnabled();
+    }).toPass();
+    await continueBtn.click();
     await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });
 
     const hasOverflow = await page.evaluate(

@@ -18,7 +18,7 @@ const INPUT_CLASS =
   "mt-1 block min-h-12 w-full rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green";
 
 const PRIMARY_BTN_CLASS =
-  "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:opacity-60";
+  "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:cursor-not-allowed disabled:opacity-60";
 
 const SECONDARY_BTN_CLASS =
   "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface disabled:opacity-60";
@@ -116,6 +116,9 @@ function PhoneOtpForm({
   const expiryLeft = secondsRemaining(expiresAtMs, nowMs);
   const resendLeft = secondsRemaining(resendAvailableAtMs, nowMs);
   const isExpired = step === "code" && expiresAtMs !== null && expiryLeft === 0;
+  const isCodeValid = /^\d{6}$/.test(code);
+  const canRequestCode = isPhoneValid && isEmailValid;
+  const canVerifyCode = isCodeValid && !isExpired;
 
   async function requestCode(targetPhone: string) {
     setBusy(true);
@@ -304,7 +307,7 @@ function PhoneOtpForm({
               {showPhoneValidation ? "Enter a valid mobile phone number" : ""}
             </p>
           </div>
-          <button type="submit" disabled={busy} className={PRIMARY_BTN_CLASS}>
+          <button type="submit" disabled={busy || !canRequestCode} className={PRIMARY_BTN_CLASS}>
             {busy ? "Sending code..." : "Send 6-Digit SMS Code"}
           </button>
         </form>
@@ -364,7 +367,7 @@ function PhoneOtpForm({
             />
           </div>
 
-          <button type="submit" disabled={busy || isExpired} className={PRIMARY_BTN_CLASS}>
+          <button type="submit" disabled={busy || !canVerifyCode} className={PRIMARY_BTN_CLASS}>
             {busy ? "Verifying..." : "Verify & Continue"}
           </button>
 

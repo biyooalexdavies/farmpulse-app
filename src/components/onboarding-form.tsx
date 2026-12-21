@@ -26,6 +26,8 @@ export function OnboardingForm({ phone }: { phone: string }) {
   const [lowDataMode, setLowDataMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const isOnboardingValid =
+    name.trim().length >= 2 && stateName.trim().length >= 2 && lga.trim().length >= 2;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -177,8 +179,8 @@ export function OnboardingForm({ phone }: { phone: string }) {
 
       <button
         type="submit"
-        disabled={busy}
-        className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:opacity-60"
+        disabled={busy || !isOnboardingValid}
+        className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:cursor-not-allowed disabled:opacity-60"
       >
         {busy ? "Saving profile..." : "Continue to FarmPulse"}
       </button>

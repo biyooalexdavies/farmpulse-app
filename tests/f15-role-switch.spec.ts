@@ -27,11 +27,15 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
     await page.getByRole("button", { name: "Verify & Continue" }).click();
     await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
 
-    await page.getByLabel("Your name").fill("Alhaji Sani");
-    await page.getByLabel("State").fill("Kano");
-    await page.getByLabel("Local Government Area (LGA)").fill("Nasarawa");
-    await page.getByLabel(/Both Farmer & Buyer/).check();
-    await page.getByRole("button", { name: "Continue to FarmPulse" }).click();
+    const continueBtn = page.getByRole("button", { name: "Continue to FarmPulse" });
+    await expect(async () => {
+      await page.getByLabel("Your name").fill("Alhaji Sani");
+      await page.getByLabel("State").fill("Kano");
+      await page.getByLabel("Local Government Area (LGA)").fill("Nasarawa");
+      await page.getByLabel(/Both Farmer & Buyer/).check();
+      await expect(continueBtn).toBeEnabled();
+    }).toPass();
+    await continueBtn.click();
     await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });
 
     // Starts in Farmer view with Farmer bottom nav tabs
