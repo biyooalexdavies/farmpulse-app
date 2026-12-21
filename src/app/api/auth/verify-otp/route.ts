@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { verifyOtpForPhone } from "@/lib/auth/otp";
 import { serializeUser } from "@/lib/auth/serialize";
 import { createSessionForUser, setSessionCookie } from "@/lib/auth/session";
-import { normalizeEmail, normalizePhone, parseOtpCode } from "@/lib/auth/validation";
+import { parseVerifyOtpInput } from "@/lib/auth/validation";
 
 export async function POST(request: Request): Promise<NextResponse> {
   let body: unknown;
@@ -12,28 +12,15 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 });
   }
 
-  const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  const phoneResult = normalizePhone(record.phone);
-  if (!phoneResult.ok) {
-    return NextResponse.json({ ok: false, error: phoneResult.error }, { status: 400 });
+  const parsed = parseVerifyOtpInput(body);
+  if (!parsed.ok) {
+    return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
   }
 
-  const codeResult = parseOtpCode(record.code);
-  if (!codeResult.ok) {
-    return NextResponse.json({ ok: false, error: codeResult.error }, { status: 400 });
-  }
-
-  let validatedEmail: string | undefined;
-  if (record.email !== undefined && record.email !== null && record.email !== "") {
-    const emailResult = normalizeEmail(record.email);
-    if (!emailResult.ok) {
-      return NextResponse.json({ ok: false, error: emailResult.error }, { status: 400 });
-    }
-    validatedEmail = emailResult.data;
-  }
+  const { phone, code, email } = parsed.data;
 
   try {
-    const verified = await verifyOtpForPhone(phoneResult.data, codeResult.data, validatedEmail);
+    const verified = await verifyOtpForPhone(phone, code, email);
     if (!verified.ok) {
       return NextResponse.json({ ok: false, error: verified.error }, { status: verified.status });
     }
