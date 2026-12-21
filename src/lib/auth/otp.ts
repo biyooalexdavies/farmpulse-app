@@ -67,7 +67,11 @@ export async function requestOtpForPhone(phone: string): Promise<RequestOtpResul
 export type VerifyOtpResult =
   { ok: true; user: User } | { ok: false; status: number; error: string };
 
-export async function verifyOtpForPhone(phone: string, code: string): Promise<VerifyOtpResult> {
+export async function verifyOtpForPhone(
+  phone: string,
+  code: string,
+  email?: string,
+): Promise<VerifyOtpResult> {
   const prisma = getPrismaClient();
   const now = new Date();
   const windowStart = new Date(now.getTime() - OTP_RATE_WINDOW_MS);
@@ -105,6 +109,17 @@ export async function verifyOtpForPhone(phone: string, code: string): Promise<Ve
     return { ok: false, status: 400, error: "Incorrect 6-digit code. Please check and try again." };
   }
 
+  if (email) {
+    const existingByEmail = await prisma.user.findUnique({ where: { email } });
+    if (existingByEmail && existingByEmail.phone !== phone) {
+      return {
+        ok: false,
+        status: 409,
+        error: "This email address is already registered to another account.",
+      };
+    }
+  }
+
   const user = await prisma.$transaction(async (tx) => {
     await tx.otpChallenge.update({
       where: { id: latestActive.id },
@@ -113,8 +128,8 @@ export async function verifyOtpForPhone(phone: string, code: string): Promise<Ve
 
     return tx.user.upsert({
       where: { phone },
-      create: { phone },
-      update: {},
+      create: { phone, ...(email ? { email } : {}) },
+      update: email ? { email } : {},
     });
   });
 

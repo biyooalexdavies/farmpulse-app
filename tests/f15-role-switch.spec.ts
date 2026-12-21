@@ -5,6 +5,11 @@ function makeTestPhone(): string {
   return `+234800${suffix}`;
 }
 
+function makeTestEmail(): string {
+  const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
+  return `roles-${suffix}@example.com`;
+}
+
 test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
   test("F15: user with both roles switches between Farmer and Buyer views in 2 taps", async ({
     page,
@@ -13,6 +18,7 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
 
     await page.goto("/auth");
     await page.getByRole("button", { name: "Sign Up" }).click();
+    await page.getByLabel("Email address").fill(makeTestEmail());
     await page.getByLabel("Mobile phone number").fill(phone);
     await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
 
@@ -63,5 +69,33 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
     await page.getByRole("menuitem", { name: "Farmer View" }).click();
     await expect(page.getByRole("heading", { name: "Farmer Dashboard" })).toBeVisible();
     await expect(bottomNav).toContainText("AI Chat");
+
+    // Failed role switch surfaces an accessible error banner
+    await page.route("**/api/auth/switch-role", (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: "Temporary server issue." }),
+      }),
+    );
+    await page.getByRole("button", { name: "Profile role menu" }).click();
+    await page.getByRole("menuitem", { name: "Buyer View" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Temporary server issue." }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Dismiss" }).click();
+
+    // Expired session (401) redirects cleanly to /auth
+    await page.unroute("**/api/auth/switch-role");
+    await page.route("**/api/auth/switch-role", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: "Session expired." }),
+      }),
+    );
+    await page.getByRole("button", { name: "Profile role menu" }).click();
+    await page.getByRole("menuitem", { name: "Buyer View" }).click();
+    await expect(page).toHaveURL("/auth", { timeout: 15_000 });
   });
 });

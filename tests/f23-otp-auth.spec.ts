@@ -5,6 +5,11 @@ function makeTestPhone(): string {
   return `+234800${suffix}`;
 }
 
+function makeTestEmail(): string {
+  const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
+  return `farmer-${suffix}@example.com`;
+}
+
 test.describe("F23: Phone Number OTP Registration & Session Security", () => {
   test("F23: new user completes OTP login, onboarding, session persistence, and logout on 360x800", async ({
     page,
@@ -58,6 +63,112 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
 
     await page.goto("/dashboard");
     await expect(page).toHaveURL("/auth");
+  });
+
+  test("F23: validates mobile phone live and blocks empty or invalid submission", async ({
+    page,
+  }) => {
+    let requestCount = 0;
+    await page.route("**/api/auth/request-otp", (route) => {
+      requestCount += 1;
+      return route.continue();
+    });
+
+    await page.goto("/auth");
+    const phoneInput = page.getByLabel("Mobile phone number");
+    await expect(phoneInput).toHaveAttribute("type", "tel");
+    await expect(phoneInput).toHaveAttribute("inputmode", "tel");
+    await expect(phoneInput).toHaveAttribute("required", "");
+
+    // Empty submission is blocked and displays inline message
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    await expect(page.getByText("Enter a valid mobile phone number")).toBeVisible();
+    await expect(phoneInput).toHaveAttribute("aria-invalid", "true");
+    expect(requestCount).toBe(0);
+
+    // Partial/invalid typing shows inline validation message
+    await phoneInput.fill("0801");
+    await expect(page.getByText("Enter a valid mobile phone number")).toBeVisible();
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    expect(requestCount).toBe(0);
+
+    // Valid phone number clears the inline validation message immediately
+    await phoneInput.fill("0801 234 5678");
+    await expect(page.getByText("Enter a valid mobile phone number")).toBeHidden();
+    await expect(phoneInput).toHaveAttribute("aria-invalid", "false");
+  });
+
+  test("F23: validates email live on Sign Up and saves email to database", async ({ page }) => {
+    let requestCount = 0;
+    await page.route("**/api/auth/request-otp", (route) => {
+      requestCount += 1;
+      return route.continue();
+    });
+
+    const phone = makeTestPhone();
+    const email = makeTestEmail();
+
+    await page.goto("/auth");
+    await page.getByRole("button", { name: "Sign Up" }).click();
+
+    const emailInput = page.getByLabel("Email address");
+    await expect(emailInput).toHaveAttribute("type", "email");
+    await expect(emailInput).toHaveAttribute("inputmode", "email");
+    await expect(emailInput).toHaveAttribute("required", "");
+
+    // Empty submission blocked
+    await page.getByLabel("Mobile phone number").fill(phone);
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    await expect(page.getByText("Enter a valid email address")).toBeVisible();
+    await expect(emailInput).toHaveAttribute("aria-invalid", "true");
+    expect(requestCount).toBe(0);
+
+    // Invalid email typing shows inline message
+    await emailInput.fill("bad@");
+    await expect(page.getByText("Enter a valid email address")).toBeVisible();
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    expect(requestCount).toBe(0);
+
+    // Valid email hides message immediately
+    await emailInput.fill(email);
+    await expect(page.getByText("Enter a valid email address")).toBeHidden();
+    await expect(emailInput).toHaveAttribute("aria-invalid", "false");
+
+    // Completing OTP verification persists email in Supabase User table
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+    const otpCode = (await page.getByTestId("dev-otp-code").textContent())?.trim() ?? "";
+    await page.getByLabel("6-digit SMS code").fill(otpCode);
+    await page.getByRole("button", { name: "Verify & Continue" }).click();
+    await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
+
+    const meRes = await page.request.get("/api/auth/me");
+    expect(meRes.status()).toBe(200);
+    const meJson = (await meRes.json()) as { ok: boolean; user?: { email?: string | null } };
+    expect(meJson.user?.email).toBe(email);
+  });
+
+  test("F23: persists mid-OTP step across reload with expiry & resend timers and clears on Change Phone", async ({
+    page,
+  }) => {
+    const phone = makeTestPhone();
+    await page.goto("/auth");
+    await page.getByLabel("Mobile phone number").fill(phone);
+    await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
+
+    await expect(page.getByTestId("otp-expiry-timer")).toContainText("Expires in");
+    await expect(page.getByRole("button", { name: /Resend in \d+s/ })).toBeDisabled();
+
+    // Reload preserves the code step & target phone without storing the OTP code
+    await page.reload();
+    await expect(page.getByLabel("6-digit SMS code")).toBeVisible();
+    await expect(page.getByText(phone)).toBeVisible();
+    await expect(page.getByTestId("dev-otp-code")).toHaveCount(0);
+
+    // Change Phone clears the persisted draft
+    await page.getByRole("button", { name: "Change Phone" }).click();
+    await expect(page.getByLabel("Mobile phone number")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Mobile phone number")).toBeVisible();
   });
 
   test("F23: enforces max 5 OTP sends per 15-minute window (6th returns 429)", async ({

@@ -17,15 +17,37 @@ interface RecoveryFormProps {
 }
 
 export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
+  const [identifier, setIdentifier] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (identifier.trim().length < 5) {
+      setSubmitted(false);
+      setError("Enter a valid phone number or email address.");
+      return;
+    }
+    setError(null);
     setSubmitted(true);
   }
 
   return (
     <form onSubmit={handleSubmit} aria-label="Request password reset" className="space-y-4">
+      <div
+        id="forgot-error"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        className={
+          error
+            ? "rounded-lg border border-fp-border bg-fp-surface p-3 text-sm font-medium text-fp-text"
+            : "sr-only"
+        }
+      >
+        {error ?? ""}
+      </div>
+
       <div>
         <label htmlFor="forgot-identifier" className="block text-sm font-medium text-fp-text">
           Phone number or email
@@ -36,6 +58,10 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
           type="text"
           autoComplete="username"
           required
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "forgot-error" : undefined}
+          value={identifier}
+          onChange={(event) => setIdentifier(event.target.value)}
           placeholder="0801 234 5678 or you@example.com"
           className={INPUT_CLASS}
         />
@@ -56,7 +82,7 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
         }
       >
         {submitted
-          ? "Reset instructions prepared. Use the link below to preview the reset screen."
+          ? `Reset instructions prepared for ${identifier.trim()}. Use the link below to preview the reset screen.`
           : ""}
       </div>
 
@@ -83,13 +109,43 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
 }
 
 export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [updated, setUpdated] = useState(false);
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onSelectView("login");
+    if (password.length < 8) {
+      setUpdated(false);
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setUpdated(false);
+      setError("Passwords do not match. Re-enter both fields.");
+      return;
+    }
+    setError(null);
+    setUpdated(true);
   }
 
   return (
     <form onSubmit={handleSubmit} aria-label="Set a new password" className="space-y-4">
+      <div
+        id="reset-error"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        className={
+          error
+            ? "rounded-lg border border-fp-border bg-fp-surface p-3 text-sm font-medium text-fp-text"
+            : "sr-only"
+        }
+      >
+        {error ?? ""}
+      </div>
+
       <div>
         <label htmlFor="reset-password" className="block text-sm font-medium text-fp-text">
           New password
@@ -100,7 +156,11 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
           type="password"
           autoComplete="new-password"
           required
-          placeholder="Enter a new password"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "reset-error" : undefined}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          placeholder="At least 8 characters"
           className={INPUT_CLASS}
         />
       </div>
@@ -115,6 +175,10 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
           type="password"
           autoComplete="new-password"
           required
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "reset-error" : undefined}
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
           placeholder="Re-enter your new password"
           className={INPUT_CLASS}
         />
@@ -123,6 +187,21 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
       <button type="submit" className={PRIMARY_BTN_CLASS}>
         Update Password
       </button>
+
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className={
+          updated
+            ? "rounded-lg border border-fp-green bg-fp-green-soft p-3 text-sm text-fp-text"
+            : "sr-only"
+        }
+      >
+        {updated
+          ? "Preview complete. FarmPulse uses passwordless 6-digit SMS codes—return to Login below."
+          : ""}
+      </div>
 
       <div className="flex flex-col gap-2 pt-2 text-center text-sm text-fp-text-muted">
         <button

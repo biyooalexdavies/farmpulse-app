@@ -1,6 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  clearOtpDraft,
+  DEFAULT_OTP_EXPIRY_SECONDS,
+  formatCountdown,
+  loadOtpDraft,
+  OTP_RESEND_COOLDOWN_SECONDS,
+  saveOtpDraft,
+  secondsRemaining,
+} from "@/lib/auth/ui-state";
+import { normalizeEmail, normalizePhone } from "@/lib/auth/validation";
 
 export type AuthView = "login" | "signup" | "forgot-password" | "reset-password";
 
@@ -8,14 +18,15 @@ const INPUT_CLASS =
   "mt-1 block min-h-12 w-full rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green";
 
 const PRIMARY_BTN_CLASS =
-  "inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:opacity-60";
+  "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-fp-green px-4 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:opacity-60";
 
 const SECONDARY_BTN_CLASS =
-  "inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface disabled:opacity-60";
+  "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface disabled:opacity-60";
 
 interface OtpRequestResponse {
   ok: boolean;
   phone?: string;
+  expiresInSeconds?: number;
   devOtp?: string;
   error?: string;
 }
@@ -33,31 +44,78 @@ function PhoneOtpForm({
   mode: "login" | "signup";
   onSelectView: (view: AuthView) => void;
 }) {
+  const isSignup = mode === "signup";
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [normalizedPhone, setNormalizedPhone] = useState("");
   const [code, setCode] = useState("");
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
+  const [resendAvailableAtMs, setResendAvailableAtMs] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [busy, setBusy] = useState(false);
-  const hasMountedRef = useRef(false);
+
+  const shouldFocusRef = useRef(false);
   const phoneInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<HTMLInputElement>(null);
 
   const errorId = `${mode}-otp-error`;
   const otpHintId = `${mode}-otp-hint`;
+  const phoneValidationId = `${mode}-phone-validation`;
+  const emailValidationId = `${mode}-email-validation`;
+
+  const isPhoneValid = phone.trim().length > 0 && normalizePhone(phone).ok;
+  const showPhoneValidation = (phone.length > 0 || attemptedSubmit) && !isPhoneValid;
+  const phoneDescribedBy =
+    [showPhoneValidation ? phoneValidationId : null, error ? errorId : null]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  const isEmailValid = !isSignup || (email.trim().length > 0 && normalizeEmail(email).ok);
+  const showEmailValidation = isSignup && (email.length > 0 || attemptedSubmit) && !isEmailValid;
+  const emailDescribedBy =
+    [showEmailValidation ? emailValidationId : null, error ? errorId : null]
+      .filter(Boolean)
+      .join(" ") || undefined;
 
   useEffect(() => {
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      return;
-    }
+    const timerId = window.setTimeout(() => {
+      const draft = loadOtpDraft(mode);
+      if (!draft) return;
+      setPhone(draft.phone);
+      setEmail(draft.email);
+      setNormalizedPhone(draft.normalizedPhone);
+      setExpiresAtMs(draft.expiresAtMs);
+      setResendAvailableAtMs(draft.resendAvailableAtMs);
+      setNowMs(Date.now());
+      setStep(draft.step);
+    }, 0);
+    return () => window.clearTimeout(timerId);
+  }, [mode]);
+
+  useEffect(() => {
+    if (!shouldFocusRef.current) return;
+    shouldFocusRef.current = false;
     if (step === "code") {
       otpInputRef.current?.focus();
     } else {
       phoneInputRef.current?.focus();
     }
   }, [step]);
+
+  useEffect(() => {
+    if (step !== "code") return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [step]);
+
+  const expiryLeft = secondsRemaining(expiresAtMs, nowMs);
+  const resendLeft = secondsRemaining(resendAvailableAtMs, nowMs);
+  const isExpired = step === "code" && expiresAtMs !== null && expiryLeft === 0;
 
   async function requestCode(targetPhone: string) {
     setBusy(true);
@@ -73,9 +131,28 @@ function PhoneOtpForm({
         setError(data.error ?? "Could not send code.");
         return;
       }
-      setNormalizedPhone(data.phone ?? targetPhone);
+      const nextPhone = data.phone ?? targetPhone;
+      const now = Date.now();
+      const ttlSeconds = data.expiresInSeconds ?? DEFAULT_OTP_EXPIRY_SECONDS;
+      const nextExpiry = now + ttlSeconds * 1000;
+      const nextResend = now + OTP_RESEND_COOLDOWN_SECONDS * 1000;
+
+      setNormalizedPhone(nextPhone);
       setDevOtp(data.devOtp ?? null);
+      setExpiresAtMs(nextExpiry);
+      setResendAvailableAtMs(nextResend);
+      setNowMs(now);
+      setCode("");
+      shouldFocusRef.current = true;
       setStep("code");
+      saveOtpDraft(mode, {
+        step: "code",
+        phone: targetPhone,
+        email: isSignup ? email.trim().toLowerCase() : "",
+        normalizedPhone: nextPhone,
+        expiresAtMs: nextExpiry,
+        resendAvailableAtMs: nextResend,
+      });
     } catch {
       setError("Network error. Check your signal and try again.");
     } finally {
@@ -83,32 +160,63 @@ function PhoneOtpForm({
     }
   }
 
-  async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await requestCode(phone);
-  }
-
   async function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isExpired) {
+      setError("This code has expired. Tap Resend Code for a new one.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/auth/verify-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: normalizedPhone, code }),
+        body: JSON.stringify({
+          phone: normalizedPhone,
+          code,
+          ...(isSignup && email.trim() ? { email: email.trim().toLowerCase() } : {}),
+        }),
       });
       const data = (await res.json()) as OtpVerifyResponse;
       if (!res.ok || !data.ok) {
         setError(data.error ?? "Verification failed.");
         return;
       }
+      clearOtpDraft(mode);
       window.location.assign(data.nextPath ?? "/dashboard");
     } catch {
       setError("Network error. Check your signal and try again.");
     } finally {
       setBusy(false);
     }
+  }
+
+  function handleChangePhone() {
+    clearOtpDraft(mode);
+    setCode("");
+    setDevOtp(null);
+    setExpiresAtMs(null);
+    setResendAvailableAtMs(null);
+    setError(null);
+    setAttemptedSubmit(false);
+    shouldFocusRef.current = true;
+    setStep("phone");
+  }
+
+  function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isPhoneValid) {
+      setAttemptedSubmit(true);
+      phoneInputRef.current?.focus();
+      return;
+    }
+    if (!isEmailValid) {
+      setAttemptedSubmit(true);
+      emailInputRef.current?.focus();
+      return;
+    }
+    void requestCode(phone);
   }
 
   return (
@@ -130,10 +238,43 @@ function PhoneOtpForm({
       {step === "phone" ? (
         <form
           onSubmit={handlePhoneSubmit}
+          noValidate
           aria-label={mode === "login" ? "Login phone request" : "Signup phone request"}
           aria-busy={busy}
           className="space-y-4"
         >
+          {isSignup ? (
+            <div>
+              <label htmlFor={`${mode}-email`} className="block text-sm font-medium text-fp-text">
+                Email address
+              </label>
+              <input
+                ref={emailInputRef}
+                id={`${mode}-email`}
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                required
+                aria-invalid={showEmailValidation || Boolean(error)}
+                aria-describedby={emailDescribedBy}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="musa@example.com"
+                className={INPUT_CLASS}
+              />
+              <p
+                id={emailValidationId}
+                aria-live="polite"
+                className={
+                  showEmailValidation ? "mt-1.5 text-sm font-medium text-red-700" : "sr-only"
+                }
+              >
+                {showEmailValidation ? "Enter a valid email address" : ""}
+              </p>
+            </div>
+          ) : null}
+
           <div>
             <label htmlFor={`${mode}-phone`} className="block text-sm font-medium text-fp-text">
               Mobile phone number
@@ -146,13 +287,22 @@ function PhoneOtpForm({
               inputMode="tel"
               autoComplete="tel"
               required
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? errorId : undefined}
+              aria-invalid={showPhoneValidation || Boolean(error)}
+              aria-describedby={phoneDescribedBy}
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
               placeholder="0801 234 5678"
               className={INPUT_CLASS}
             />
+            <p
+              id={phoneValidationId}
+              aria-live="polite"
+              className={
+                showPhoneValidation ? "mt-1.5 text-sm font-medium text-red-700" : "sr-only"
+              }
+            >
+              {showPhoneValidation ? "Enter a valid mobile phone number" : ""}
+            </p>
           </div>
           <button type="submit" disabled={busy} className={PRIMARY_BTN_CLASS}>
             {busy ? "Sending code..." : "Send 6-Digit SMS Code"}
@@ -167,7 +317,14 @@ function PhoneOtpForm({
         >
           <p id={otpHintId} className="text-sm text-fp-text-muted">
             Enter the 6-digit SMS code sent to{" "}
-            <strong className="text-fp-text">{normalizedPhone}</strong>.
+            <strong className="text-fp-text">{normalizedPhone}</strong>.{" "}
+            {expiresAtMs !== null ? (
+              <span className="font-medium text-fp-text" data-testid="otp-expiry-timer">
+                {isExpired
+                  ? "Code expired. Request a new code."
+                  : `Expires in ${formatCountdown(expiryLeft)}.`}
+              </span>
+            ) : null}
           </p>
 
           {devOtp ? (
@@ -207,28 +364,23 @@ function PhoneOtpForm({
             />
           </div>
 
-          <button type="submit" disabled={busy} className={PRIMARY_BTN_CLASS}>
+          <button type="submit" disabled={busy || isExpired} className={PRIMARY_BTN_CLASS}>
             {busy ? "Verifying..." : "Verify & Continue"}
           </button>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => requestCode(normalizedPhone)}
+              disabled={busy || resendLeft > 0}
+              onClick={() => void requestCode(normalizedPhone)}
               className={SECONDARY_BTN_CLASS}
             >
-              Resend Code
+              {resendLeft > 0 ? `Resend in ${resendLeft}s` : "Resend Code"}
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={() => {
-                setStep("phone");
-                setCode("");
-                setDevOtp(null);
-                setError(null);
-              }}
+              onClick={handleChangePhone}
               className={SECONDARY_BTN_CLASS}
             >
               Change Phone

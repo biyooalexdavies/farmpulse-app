@@ -32,6 +32,23 @@ export function normalizePhone(raw: unknown): ValidationResult<string> {
   return { ok: true, data: normalized };
 }
 
+export function normalizeEmail(raw: unknown): ValidationResult<string> {
+  if (typeof raw !== "string") {
+    return { ok: false, error: "Enter a valid email address" };
+  }
+
+  const trimmed = raw.trim().toLowerCase();
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)
+  ) {
+    return { ok: false, error: "Enter a valid email address" };
+  }
+
+  return { ok: true, data: trimmed };
+}
+
 export function parseOtpCode(raw: unknown): ValidationResult<string> {
   if (typeof raw !== "string") {
     return { ok: false, error: "Enter the 6-digit code sent to your phone." };

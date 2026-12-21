@@ -27,13 +27,31 @@ test.describe("Single /auth page & conditional forms (360x800)", () => {
 
     await page.getByLabel("Phone number or email").fill("0801 234 5678");
     await page.getByRole("button", { name: "Send Reset Link" }).click();
-    await expect(page.getByText("Reset instructions prepared.")).toBeVisible();
+    await expect(page.getByText("Reset instructions prepared for 0801 234 5678.")).toBeVisible();
 
     await page.getByRole("button", { name: "Go to Reset Password" }).click();
     await expect(page).toHaveURL(authUrl);
     await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
     await expect(page).toHaveTitle("Reset Password | FarmPulse");
     await checkOverflow("reset-password");
+
+    // Validates password length & match with accessible error state
+    const newPasswordInput = page.getByLabel("New password", { exact: true });
+    const confirmPasswordInput = page.getByLabel("Confirm new password", { exact: true });
+    await newPasswordInput.fill("short");
+    await confirmPasswordInput.fill("short");
+    await page.getByRole("button", { name: "Update Password" }).click();
+    await expect(page.getByText("at least 8 characters")).toBeVisible();
+    await expect(newPasswordInput).toHaveAttribute("aria-invalid", "true");
+
+    await newPasswordInput.fill("StrongPass123");
+    await confirmPasswordInput.fill("Mismatch123");
+    await page.getByRole("button", { name: "Update Password" }).click();
+    await expect(page.getByText("Passwords do not match.")).toBeVisible();
+
+    await confirmPasswordInput.fill("StrongPass123");
+    await page.getByRole("button", { name: "Update Password" }).click();
+    await expect(page.getByText("Preview complete.")).toBeVisible();
 
     await page.getByRole("button", { name: "Back to Login" }).click();
     await expect(page).toHaveURL(authUrl);

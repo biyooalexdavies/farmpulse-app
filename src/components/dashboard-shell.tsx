@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import type { PublicUser } from "@/lib/auth/serialize";
 import type { ActiveRoleValue } from "@/lib/auth/validation";
@@ -9,18 +9,11 @@ import type { ActiveRoleValue } from "@/lib/auth/validation";
 const FARMER_BOTTOM_TABS = ["AI Chat", "Crops", "Listings", "Orders"] as const;
 const BUYER_BOTTOM_TABS = ["Marketplace", "Orders", "Saved", "Profile"] as const;
 
-interface SwitchRoleResponse {
-  ok: boolean;
-  user?: PublicUser;
-}
-
-export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
-  const router = useRouter();
-  const [user, setUser] = useState<PublicUser>(initialUser);
+function DashboardShellContent() {
+  const { user, switchingRole, authError, clearAuthError, switchRole, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
-  const [switchingRole, setSwitchingRole] = useState(false);
   const [prompt, setPrompt] = useState("");
 
   const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
@@ -34,26 +27,7 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
 
   async function handleSwitchRole(targetRole: ActiveRoleValue) {
     setRoleMenuOpen(false);
-    if (targetRole === user.activeRole) return;
-    setSwitchingRole(true);
-    try {
-      const res = await fetch("/api/auth/switch-role", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: targetRole }),
-      });
-      const data = (await res.json()) as SwitchRoleResponse;
-      if (res.ok && data.ok && data.user) {
-        setUser(data.user);
-      }
-    } finally {
-      setSwitchingRole(false);
-    }
-  }
-
-  async function handleSignOut() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/auth");
+    await switchRole(targetRole);
   }
 
   return (
@@ -65,8 +39,8 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
         switchingRole={switchingRole}
         onCloseMobile={() => setMobileOpen(false)}
         onToggleDesktop={() => setDesktopCollapsed((prev) => !prev)}
-        onSwitchRole={handleSwitchRole}
-        onSignOut={handleSignOut}
+        onSwitchRole={(role) => void handleSwitchRole(role)}
+        onSignOut={() => void signOut()}
       />
 
       <div className="flex min-w-0 flex-1 flex-col bg-fp-bg">
@@ -140,7 +114,7 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => handleSwitchRole("FARMER")}
+                    onClick={() => void handleSwitchRole("FARMER")}
                     className="flex min-h-12 w-full items-center rounded-md px-3 text-left text-sm font-medium text-fp-text hover:bg-fp-surface"
                   >
                     Farmer View
@@ -148,7 +122,7 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
                   <button
                     type="button"
                     role="menuitem"
-                    onClick={() => handleSwitchRole("BUYER")}
+                    onClick={() => void handleSwitchRole("BUYER")}
                     className="flex min-h-12 w-full items-center rounded-md px-3 text-left text-sm font-medium text-fp-text hover:bg-fp-surface"
                   >
                     Buyer View
@@ -158,6 +132,28 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
             </div>
           ) : null}
         </header>
+
+        <div
+          role="alert"
+          aria-live="assertive"
+          aria-atomic="true"
+          className={
+            authError
+              ? "flex items-center justify-between gap-2 border-b border-fp-border bg-fp-surface px-4 py-2 text-sm text-fp-text"
+              : "sr-only"
+          }
+        >
+          <span>{authError ?? ""}</span>
+          {authError ? (
+            <button
+              type="button"
+              onClick={clearAuthError}
+              className="inline-flex min-h-12 shrink-0 items-center rounded-lg px-3 text-xs font-semibold text-fp-green hover:underline"
+            >
+              Dismiss
+            </button>
+          ) : null}
+        </div>
 
         <main
           aria-label="Dashboard main content"
@@ -214,5 +210,13 @@ export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
         </nav>
       </div>
     </div>
+  );
+}
+
+export function DashboardShell({ initialUser }: { initialUser: PublicUser }) {
+  return (
+    <AuthProvider initialUser={initialUser}>
+      <DashboardShellContent />
+    </AuthProvider>
   );
 }

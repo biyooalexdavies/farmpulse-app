@@ -21,6 +21,7 @@ model HealthCheck {
 model User {
   id                 String    @id @default(cuid())
   phone              String    @unique
+  email              String?   @unique
   name               String?
   state              String?
   lga                String?

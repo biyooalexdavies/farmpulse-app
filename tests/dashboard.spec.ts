@@ -7,6 +7,11 @@ function makeTestPhone(): string {
   return `+234800${suffix}`;
 }
 
+function makeTestEmail(): string {
+  const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
+  return `dashboard-${suffix}@example.com`;
+}
+
 test.describe("Dashboard shell & full route verification (360x800)", () => {
   test("all public routes return 200 with zero horizontal overflow", async ({ page }) => {
     for (const route of PUBLIC_ROUTES) {
@@ -31,6 +36,7 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     const phone = makeTestPhone();
     await page.goto("/auth");
     await page.getByRole("button", { name: "Sign Up" }).click();
+    await page.getByLabel("Email address").fill(makeTestEmail());
     await page.getByLabel("Mobile phone number").fill(phone);
     await page.getByRole("button", { name: "Send 6-Digit SMS Code" }).click();
 
