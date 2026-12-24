@@ -148,6 +148,7 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
 
     // Completing OTP verification persists email in Supabase User table
     await submitBtn.click();
+    await expect(page.getByTestId("otp-expiry-timer")).toHaveText(/Expires in (2:00|1:5\d)\./);
     const verifyBtn = page.getByRole("button", { name: "Verify & Continue" });
     await expect(verifyBtn).toBeDisabled();
     const otpCode = (await page.getByTestId("dev-otp-code").textContent())?.trim() ?? "";
@@ -174,7 +175,7 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     }).toPass();
     await sendBtn.click();
 
-    await expect(page.getByTestId("otp-expiry-timer")).toContainText("Expires in");
+    await expect(page.getByTestId("otp-expiry-timer")).toHaveText(/Expires in (2:00|1:5\d)\./);
     await expect(page.getByRole("button", { name: /Resend in \d+s/ })).toBeDisabled();
 
     // Reload preserves the code step & target phone without storing the OTP code
@@ -203,6 +204,8 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
       });
       expect(res.status(), `Expected 200 on OTP send #${attempt}`).toBe(200);
       expect(res.headers()["x-ratelimit-limit"]).toBe("20");
+      const body = (await res.json()) as { expiresInSeconds?: number };
+      expect(body.expiresInSeconds).toBe(120);
     }
 
     const sixth = await request.post("/api/auth/request-otp", {

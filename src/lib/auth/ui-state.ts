@@ -1,4 +1,4 @@
-export const DEFAULT_OTP_EXPIRY_SECONDS = 300;
+export const DEFAULT_OTP_EXPIRY_SECONDS = 120;
 export const OTP_RESEND_COOLDOWN_SECONDS = 30;
 
 export interface OtpDraftState {

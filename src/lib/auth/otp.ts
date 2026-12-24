@@ -4,7 +4,7 @@ import { getAuthPepper } from "@/lib/auth/security";
 import { sendOtpSms } from "@/lib/auth/sms";
 import { getPrismaClient } from "@/lib/prisma";
 
-export const OTP_TTL_MS = 5 * 60 * 1000;
+export const OTP_TTL_MS = 2 * 60 * 1000;
 export const OTP_RATE_WINDOW_MS = 15 * 60 * 1000;
 export const OTP_MAX_SENDS_PER_WINDOW = 5;
 export const OTP_MAX_ATTEMPTS_PER_WINDOW = 5;

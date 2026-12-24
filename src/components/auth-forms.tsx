@@ -349,7 +349,10 @@ function PhoneOtpForm({
             Enter the 6-digit SMS code sent to{" "}
             <strong className="text-fp-text">{normalizedPhone}</strong>.{" "}
             {expiresAtMs !== null ? (
-              <span className="font-medium text-fp-text" data-testid="otp-expiry-timer">
+              <span
+                className="font-medium text-fp-text tabular-nums"
+                data-testid="otp-expiry-timer"
+              >
                 {isExpired
                   ? "Code expired. Request a new code."
                   : `Expires in ${formatCountdown(expiryLeft)}.`}
