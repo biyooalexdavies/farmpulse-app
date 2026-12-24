@@ -354,7 +354,7 @@ All numeric targets below are tagged as `[Assumption]` baselines for the first 6
 * **Marketplace Search & Checkout Confirmation:** Filter query response under 2.0 seconds; payment gateway confirmation webhook reflected in UI within 4.0 seconds.
 
 #### Security
-* **Authentication Controls:** SMS OTP codes expire after 5 minutes; maximum 5 verification or resend attempts per phone number per 15-minute rolling window; session tokens rotate every 24 hours with 30-day inactivity expiry.
+* **Authentication Controls:** SMS OTP codes expire after 2 minutes; maximum 5 verification or resend attempts per phone number per 15-minute rolling window; session tokens rotate every 24 hours with 30-day inactivity expiry.
 * **Data Encryption:** 100% of traffic encrypted via TLS 1.3; all stored user records, voice transcripts, and KYC references encrypted at rest using AES-256.
 * **Payment & Escrow Protection:** All card and bank transfers execute through a PCI-DSS Level 1 payment gateway; FarmPulse servers never store raw card numbers or CVVs; escrow payouts require completed inclusive KYC (NIN, Voter's Card, or Cooperative ID) plus bank or OTP-verified cooperative payout account.
 * **Anti-Scam & Marketplace Safeguards:** Listings priced greater than 50% below or above the seeded weekly top-20 reference price table (or 30-day regional median once 10+ listings exist) trigger an automated manual-review hold; off-platform phone numbers or bank account strings typed into public listing descriptions are automatically masked before publication.
