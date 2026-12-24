@@ -7,6 +7,7 @@ import { getPrismaClient } from "@/lib/prisma";
 export const SESSION_COOKIE_NAME = "fp_session";
 export const SESSION_ROTATE_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const SESSION_INACTIVITY_MS = 30 * 24 * 60 * 60 * 1000;
+export const SESSION_MAX_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
 
 function hashToken(rawToken: string): string {
   return crypto.createHash("sha256").update(rawToken).digest("hex");
@@ -16,21 +17,32 @@ function generateSessionToken(): string {
   return crypto.randomBytes(32).toString("hex");
 }
 
+function computeNextExpiry(createdAt: Date, now: Date): Date {
+  const slidingExpiry = now.getTime() + SESSION_INACTIVITY_MS;
+  const absoluteCap = createdAt.getTime() + SESSION_MAX_LIFETIME_MS;
+  return new Date(Math.min(slidingExpiry, absoluteCap));
+}
+
 export async function createSessionForUser(userId: string): Promise<string> {
   const prisma = getPrismaClient();
   const rawToken = generateSessionToken();
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_INACTIVITY_MS);
+  const expiresAt = computeNextExpiry(now, now);
 
-  await prisma.session.create({
-    data: {
-      userId,
-      tokenHash: hashToken(rawToken),
-      rotatedAt: now,
-      lastActiveAt: now,
-      expiresAt,
-    },
-  });
+  await prisma.$transaction([
+    prisma.session.deleteMany({
+      where: { userId, expiresAt: { lte: now } },
+    }),
+    prisma.session.create({
+      data: {
+        userId,
+        tokenHash: hashToken(rawToken),
+        rotatedAt: now,
+        lastActiveAt: now,
+        expiresAt,
+      },
+    }),
+  ]);
 
   return rawToken;
 }
@@ -79,7 +91,8 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext | 
 
   const now = Date.now();
   const inactiveExpired = now - record.lastActiveAt.getTime() > SESSION_INACTIVITY_MS;
-  if (record.expiresAt.getTime() <= now || inactiveExpired) {
+  const absoluteExpired = now - record.createdAt.getTime() > SESSION_MAX_LIFETIME_MS;
+  if (record.expiresAt.getTime() <= now || inactiveExpired || absoluteExpired) {
     await prisma.session.delete({ where: { id: record.id } }).catch(() => {});
     return null;
   }
@@ -93,7 +106,7 @@ export async function refreshOrRotateSession(
 ): Promise<void> {
   const prisma = getPrismaClient();
   const now = new Date();
-  const nextExpiry = new Date(now.getTime() + SESSION_INACTIVITY_MS);
+  const nextExpiry = computeNextExpiry(session.createdAt, now);
   const needsRotation = now.getTime() - session.rotatedAt.getTime() >= SESSION_ROTATE_INTERVAL_MS;
 
   if (needsRotation) {

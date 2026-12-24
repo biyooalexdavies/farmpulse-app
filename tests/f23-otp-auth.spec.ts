@@ -210,4 +210,45 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     expect(payload.ok).toBe(false);
     expect(payload.error).toContain("15 minutes");
   });
+
+  test("F23: blocks cross-origin auth requests, sets no-store, and invalidates prior OTP on resend", async ({
+    request,
+  }) => {
+    const phone = makeTestPhone();
+
+    const csrfRes = await request.post("/api/auth/request-otp", {
+      headers: { Origin: "https://evil.example" },
+      data: { phone },
+    });
+    expect(csrfRes.status()).toBe(403);
+    expect(csrfRes.headers()["cache-control"]).toContain("no-store");
+
+    const first = await request.post("/api/auth/request-otp", { data: { phone } });
+    expect(first.status()).toBe(200);
+    expect(first.headers()["cache-control"]).toContain("no-store");
+    const firstOtp = ((await first.json()) as { devOtp?: string }).devOtp ?? "";
+
+    const second = await request.post("/api/auth/request-otp", { data: { phone } });
+    expect(second.status()).toBe(200);
+    const secondOtp = ((await second.json()) as { devOtp?: string }).devOtp ?? "";
+
+    if (firstOtp !== secondOtp) {
+      const staleTry = await request.post("/api/auth/verify-otp", {
+        data: { phone, code: firstOtp },
+      });
+      expect(staleTry.status()).toBe(400);
+    }
+
+    const validTry = await request.post("/api/auth/verify-otp", {
+      data: { phone, code: secondOtp },
+    });
+    expect(validTry.status()).toBe(200);
+    expect(validTry.headers()["cache-control"]).toContain("no-store");
+
+    // Replaying the same OTP code must be rejected
+    const replayTry = await request.post("/api/auth/verify-otp", {
+      data: { phone, code: secondOtp },
+    });
+    expect(replayTry.status()).toBe(400);
+  });
 });

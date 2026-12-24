@@ -1,15 +1,17 @@
 import crypto from "node:crypto";
 import type { User } from "@/generated/prisma/client";
-import { getPrismaClient } from "@/lib/prisma";
+import { getAuthPepper } from "@/lib/auth/security";
 import { sendOtpSms } from "@/lib/auth/sms";
+import { getPrismaClient } from "@/lib/prisma";
 
 export const OTP_TTL_MS = 5 * 60 * 1000;
 export const OTP_RATE_WINDOW_MS = 15 * 60 * 1000;
 export const OTP_MAX_SENDS_PER_WINDOW = 5;
 export const OTP_MAX_ATTEMPTS_PER_WINDOW = 5;
+const TX_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
 
 function hashOtpCode(code: string, salt: string): string {
-  return crypto.createHash("sha256").update(`${salt}:${code}`).digest("hex");
+  return crypto.createHmac("sha256", getAuthPepper()).update(`${salt}:${code}`).digest("hex");
 }
 
 function timingSafeEqualHex(a: string, b: string): boolean {
@@ -19,19 +21,53 @@ function timingSafeEqualHex(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "P2002"
+  );
+}
+
 export type RequestOtpResult =
   | { ok: true; expiresInSeconds: number; devOtp?: string }
   | { ok: false; status: number; error: string };
 
 export async function requestOtpForPhone(phone: string): Promise<RequestOtpResult> {
   const prisma = getPrismaClient();
-  const windowStart = new Date(Date.now() - OTP_RATE_WINDOW_MS);
+  const now = new Date();
+  const windowStart = new Date(now.getTime() - OTP_RATE_WINDOW_MS);
+  const code = String(crypto.randomInt(100000, 1000000));
+  const salt = crypto.randomBytes(16).toString("hex");
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
 
-  const recentCount = await prisma.otpChallenge.count({
-    where: { phone, createdAt: { gte: windowStart } },
-  });
+  const reserved = await prisma.$transaction(async (tx) => {
+    const recentCount = await tx.otpChallenge.count({
+      where: { phone, createdAt: { gte: windowStart } },
+    });
 
-  if (recentCount >= OTP_MAX_SENDS_PER_WINDOW) {
+    if (recentCount >= OTP_MAX_SENDS_PER_WINDOW) {
+      return null;
+    }
+
+    // Invalidate any prior unconsumed OTPs so only the newest code can be used.
+    await tx.otpChallenge.updateMany({
+      where: { phone, consumedAt: null },
+      data: { consumedAt: now },
+    });
+
+    return tx.otpChallenge.create({
+      data: {
+        phone,
+        salt,
+        codeHash: hashOtpCode(code, salt),
+        expiresAt,
+      },
+    });
+  }, TX_OPTIONS);
+
+  if (!reserved) {
     return {
       ok: false,
       status: 429,
@@ -39,23 +75,11 @@ export async function requestOtpForPhone(phone: string): Promise<RequestOtpResul
     };
   }
 
-  const code = String(crypto.randomInt(100000, 1000000));
-  const salt = crypto.randomBytes(16).toString("hex");
-  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
-
   const delivery = await sendOtpSms(phone, code);
   if (!delivery.ok) {
+    await prisma.otpChallenge.delete({ where: { id: reserved.id } }).catch(() => {});
     return { ok: false, status: 503, error: delivery.error };
   }
-
-  await prisma.otpChallenge.create({
-    data: {
-      phone,
-      salt,
-      codeHash: hashOtpCode(code, salt),
-      expiresAt,
-    },
-  });
 
   return {
     ok: true,
@@ -76,62 +100,80 @@ export async function verifyOtpForPhone(
   const now = new Date();
   const windowStart = new Date(now.getTime() - OTP_RATE_WINDOW_MS);
 
-  const recentChallenges = await prisma.otpChallenge.findMany({
-    where: { phone, createdAt: { gte: windowStart } },
-    orderBy: { createdAt: "desc" },
-  });
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const recentChallenges = await tx.otpChallenge.findMany({
+        where: { phone, createdAt: { gte: windowStart } },
+        orderBy: { createdAt: "desc" },
+      });
 
-  const totalAttempts = recentChallenges.reduce((sum, item) => sum + item.attempts, 0);
-  if (totalAttempts >= OTP_MAX_ATTEMPTS_PER_WINDOW) {
-    return {
-      ok: false,
-      status: 429,
-      error: "Too many verification attempts. Please wait 15 minutes before trying again.",
-    };
-  }
+      const totalAttempts = recentChallenges.reduce((sum, item) => sum + item.attempts, 0);
+      if (totalAttempts >= OTP_MAX_ATTEMPTS_PER_WINDOW) {
+        return {
+          ok: false,
+          status: 429,
+          error: "Too many verification attempts. Please wait 15 minutes before trying again.",
+        };
+      }
 
-  const latestActive = recentChallenges.find((item) => item.consumedAt === null);
-  if (!latestActive) {
-    return { ok: false, status: 400, error: "Request a new 6-digit code first." };
-  }
+      const latestActive = recentChallenges.find((item) => item.consumedAt === null);
+      if (!latestActive) {
+        return { ok: false, status: 400, error: "Request a new 6-digit code first." };
+      }
 
-  await prisma.otpChallenge.update({
-    where: { id: latestActive.id },
-    data: { attempts: { increment: 1 } },
-  });
+      const incremented = await tx.otpChallenge.updateMany({
+        where: {
+          id: latestActive.id,
+          consumedAt: null,
+          attempts: { lt: OTP_MAX_ATTEMPTS_PER_WINDOW },
+        },
+        data: { attempts: { increment: 1 } },
+      });
+      if (incremented.count === 0) {
+        return { ok: false, status: 400, error: "Request a new 6-digit code first." };
+      }
 
-  if (latestActive.expiresAt.getTime() < now.getTime()) {
-    return { ok: false, status: 400, error: "This code has expired. Request a new code." };
-  }
+      if (latestActive.expiresAt.getTime() < now.getTime()) {
+        return { ok: false, status: 400, error: "This code has expired. Request a new code." };
+      }
 
-  const expectedHash = hashOtpCode(code, latestActive.salt);
-  if (!timingSafeEqualHex(expectedHash, latestActive.codeHash)) {
-    return { ok: false, status: 400, error: "Incorrect 6-digit code. Please check and try again." };
-  }
+      const expectedHash = hashOtpCode(code, latestActive.salt);
+      if (!timingSafeEqualHex(expectedHash, latestActive.codeHash)) {
+        return {
+          ok: false,
+          status: 400,
+          error: "Incorrect 6-digit code. Please check and try again.",
+        };
+      }
 
-  if (email) {
-    const existingByEmail = await prisma.user.findUnique({ where: { email } });
-    if (existingByEmail && existingByEmail.phone !== phone) {
+      // Atomic consumption prevents OTP replay under concurrent requests.
+      const consumed = await tx.otpChallenge.updateMany({
+        where: { id: latestActive.id, consumedAt: null },
+        data: { consumedAt: now },
+      });
+      if (consumed.count === 0) {
+        return { ok: false, status: 400, error: "This code has already been used." };
+      }
+
+      // Never overwrite an existing account's email without email ownership verification.
+      const existingUser = await tx.user.findUnique({ where: { phone } });
+      if (existingUser) {
+        return { ok: true, user: existingUser };
+      }
+
+      const createdUser = await tx.user.create({
+        data: { phone, ...(email ? { email } : {}) },
+      });
+      return { ok: true, user: createdUser };
+    }, TX_OPTIONS);
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
       return {
         ok: false,
-        status: 409,
-        error: "This email address is already registered to another account.",
+        status: 400,
+        error: "Could not complete registration with those details. Try logging in instead.",
       };
     }
+    throw error;
   }
-
-  const user = await prisma.$transaction(async (tx) => {
-    await tx.otpChallenge.update({
-      where: { id: latestActive.id },
-      data: { consumedAt: now },
-    });
-
-    return tx.user.upsert({
-      where: { phone },
-      create: { phone, ...(email ? { email } : {}) },
-      update: email ? { email } : {},
-    });
-  });
-
-  return { ok: true, user };
 }
