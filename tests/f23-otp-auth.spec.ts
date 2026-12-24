@@ -194,15 +194,19 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     request,
   }) => {
     const phone = makeTestPhone();
+    const testIp = `203.0.113.${Math.floor(1 + Math.random() * 250)}`;
 
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       const res = await request.post("/api/auth/request-otp", {
+        headers: { "X-Forwarded-For": testIp },
         data: { phone },
       });
       expect(res.status(), `Expected 200 on OTP send #${attempt}`).toBe(200);
+      expect(res.headers()["x-ratelimit-limit"]).toBe("20");
     }
 
     const sixth = await request.post("/api/auth/request-otp", {
+      headers: { "X-Forwarded-For": testIp },
       data: { phone },
     });
     expect(sixth.status()).toBe(429);
@@ -211,35 +215,82 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     expect(payload.error).toContain("15 minutes");
   });
 
+  test("F23: enforces DB-backed IP rate limit (20/15m) with Retry-After and X-RateLimit headers", async ({
+    request,
+  }) => {
+    const testIp = `198.51.100.${Math.floor(1 + Math.random() * 250)}`;
+
+    const meRes = await request.get("/api/auth/me", {
+      headers: { "X-Forwarded-For": testIp },
+    });
+    expect(meRes.headers()["x-ratelimit-limit"]).toBe("60");
+    expect(meRes.headers()["x-ratelimit-remaining"]).toBe("59");
+    expect(meRes.headers()["x-ratelimit-reset"]).toBeTruthy();
+
+    for (let attempt = 1; attempt <= 20; attempt += 1) {
+      // Invalid body still counts against IP bucket without sending SMS rows.
+      const res = await request.post("/api/auth/request-otp", {
+        headers: { "X-Forwarded-For": testIp },
+        data: { phone: "bad" },
+      });
+      expect(res.status(), `Expected 400 validation failure on attempt #${attempt}`).toBe(400);
+      expect(res.headers()["x-ratelimit-limit"]).toBe("20");
+    }
+
+    const blocked = await request.post("/api/auth/request-otp", {
+      headers: { "X-Forwarded-For": testIp },
+      data: { phone: "bad" },
+    });
+    expect(blocked.status()).toBe(429);
+    expect(Number(blocked.headers()["retry-after"])).toBeGreaterThan(0);
+    expect(blocked.headers()["x-ratelimit-remaining"]).toBe("0");
+    const blockedJson = (await blocked.json()) as {
+      ok: boolean;
+      error: string;
+      retryAfterSeconds?: number;
+    };
+    expect(blockedJson.ok).toBe(false);
+    expect(blockedJson.retryAfterSeconds).toBeGreaterThan(0);
+  });
+
   test("F23: blocks cross-origin auth requests, sets no-store, and invalidates prior OTP on resend", async ({
     request,
   }) => {
     const phone = makeTestPhone();
+    const testIp = `192.0.2.${Math.floor(1 + Math.random() * 250)}`;
 
     const csrfRes = await request.post("/api/auth/request-otp", {
-      headers: { Origin: "https://evil.example" },
+      headers: { Origin: "https://evil.example", "X-Forwarded-For": testIp },
       data: { phone },
     });
     expect(csrfRes.status()).toBe(403);
     expect(csrfRes.headers()["cache-control"]).toContain("no-store");
 
-    const first = await request.post("/api/auth/request-otp", { data: { phone } });
+    const first = await request.post("/api/auth/request-otp", {
+      headers: { "X-Forwarded-For": testIp },
+      data: { phone },
+    });
     expect(first.status()).toBe(200);
     expect(first.headers()["cache-control"]).toContain("no-store");
     const firstOtp = ((await first.json()) as { devOtp?: string }).devOtp ?? "";
 
-    const second = await request.post("/api/auth/request-otp", { data: { phone } });
+    const second = await request.post("/api/auth/request-otp", {
+      headers: { "X-Forwarded-For": testIp },
+      data: { phone },
+    });
     expect(second.status()).toBe(200);
     const secondOtp = ((await second.json()) as { devOtp?: string }).devOtp ?? "";
 
     if (firstOtp !== secondOtp) {
       const staleTry = await request.post("/api/auth/verify-otp", {
+        headers: { "X-Forwarded-For": testIp },
         data: { phone, code: firstOtp },
       });
       expect(staleTry.status()).toBe(400);
     }
 
     const validTry = await request.post("/api/auth/verify-otp", {
+      headers: { "X-Forwarded-For": testIp },
       data: { phone, code: secondOtp },
     });
     expect(validTry.status()).toBe(200);
@@ -247,6 +298,7 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
 
     // Replaying the same OTP code must be rejected
     const replayTry = await request.post("/api/auth/verify-otp", {
+      headers: { "X-Forwarded-For": testIp },
       data: { phone, code: secondOtp },
     });
     expect(replayTry.status()).toBe(400);

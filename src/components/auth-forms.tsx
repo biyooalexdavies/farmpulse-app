@@ -27,6 +27,7 @@ interface OtpRequestResponse {
   ok: boolean;
   phone?: string;
   expiresInSeconds?: number;
+  retryAfterSeconds?: number;
   devOtp?: string;
   error?: string;
 }
@@ -34,6 +35,7 @@ interface OtpRequestResponse {
 interface OtpVerifyResponse {
   ok: boolean;
   nextPath?: string;
+  retryAfterSeconds?: number;
   error?: string;
 }
 
@@ -53,6 +55,7 @@ function PhoneOtpForm({
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
   const [resendAvailableAtMs, setResendAvailableAtMs] = useState<number | null>(null);
+  const [rateLimitUntilMs, setRateLimitUntilMs] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
@@ -108,17 +111,19 @@ function PhoneOtpForm({
   }, [step]);
 
   useEffect(() => {
-    if (step !== "code") return;
+    if (step !== "code" && rateLimitUntilMs === null) return;
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [step]);
+  }, [step, rateLimitUntilMs]);
 
   const expiryLeft = secondsRemaining(expiresAtMs, nowMs);
   const resendLeft = secondsRemaining(resendAvailableAtMs, nowMs);
+  const rateLimitLeft = secondsRemaining(rateLimitUntilMs, nowMs);
+  const isRateLimited = rateLimitLeft > 0;
   const isExpired = step === "code" && expiresAtMs !== null && expiryLeft === 0;
   const isCodeValid = /^\d{6}$/.test(code);
-  const canRequestCode = isPhoneValid && isEmailValid;
-  const canVerifyCode = isCodeValid && !isExpired;
+  const canRequestCode = isPhoneValid && isEmailValid && !isRateLimited;
+  const canVerifyCode = isCodeValid && !isExpired && !isRateLimited;
 
   async function requestCode(targetPhone: string) {
     setBusy(true);
@@ -131,6 +136,11 @@ function PhoneOtpForm({
       });
       const data = (await res.json()) as OtpRequestResponse;
       if (!res.ok || !data.ok) {
+        if (res.status === 429 && data.retryAfterSeconds) {
+          const now = Date.now();
+          setNowMs(now);
+          setRateLimitUntilMs(now + data.retryAfterSeconds * 1000);
+        }
         setError(data.error ?? "Could not send code.");
         return;
       }
@@ -183,6 +193,11 @@ function PhoneOtpForm({
       });
       const data = (await res.json()) as OtpVerifyResponse;
       if (!res.ok || !data.ok) {
+        if (res.status === 429 && data.retryAfterSeconds) {
+          const now = Date.now();
+          setNowMs(now);
+          setRateLimitUntilMs(now + data.retryAfterSeconds * 1000);
+        }
         setError(data.error ?? "Verification failed.");
         return;
       }
@@ -316,7 +331,11 @@ function PhoneOtpForm({
             </p>
           </div>
           <button type="submit" disabled={busy || !canRequestCode} className={PRIMARY_BTN_CLASS}>
-            {busy ? "Sending code..." : "Send 6-Digit SMS Code"}
+            {isRateLimited
+              ? `Try again in ${formatCountdown(rateLimitLeft)}`
+              : busy
+                ? "Sending code..."
+                : "Send 6-Digit SMS Code"}
           </button>
         </form>
       ) : (
@@ -376,7 +395,11 @@ function PhoneOtpForm({
           </div>
 
           <button type="submit" disabled={busy || !canVerifyCode} className={PRIMARY_BTN_CLASS}>
-            {busy ? "Verifying..." : "Verify & Continue"}
+            {isRateLimited
+              ? `Try again in ${formatCountdown(rateLimitLeft)}`
+              : busy
+                ? "Verifying..."
+                : "Verify & Continue"}
           </button>
 
           <div className="grid grid-cols-2 gap-2">

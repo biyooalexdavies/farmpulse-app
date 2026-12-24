@@ -1,35 +1,43 @@
 import { NextResponse } from "next/server";
-import { OTP_RATE_WINDOW_MS, requestOtpForPhone } from "@/lib/auth/otp";
-import { assertSameOrigin, checkIpRateLimit, withNoStore } from "@/lib/auth/security";
+import { requestOtpForPhone } from "@/lib/auth/otp";
+import {
+  applyRateLimitHeaders,
+  assertSameOrigin,
+  AUTH_RATE_LIMITS,
+  enforceIpRateLimit,
+  withNoStore,
+} from "@/lib/auth/security";
 import { parseRequestOtpInput } from "@/lib/auth/validation";
-
-const IP_MAX_OTP_SENDS = 30;
 
 export async function POST(request: Request): Promise<NextResponse> {
   const originError = assertSameOrigin(request);
   if (originError) return originError;
 
-  if (!checkIpRateLimit(request, "request-otp", IP_MAX_OTP_SENDS, OTP_RATE_WINDOW_MS)) {
+  let limit: Awaited<ReturnType<typeof enforceIpRateLimit>>;
+  try {
+    limit = await enforceIpRateLimit(request, AUTH_RATE_LIMITS.requestOtp);
+  } catch {
     return withNoStore(
       NextResponse.json(
-        { ok: false, error: "Too many requests. Please wait 15 minutes and try again." },
-        { status: 429 },
+        { ok: false, error: "Could not send verification code right now." },
+        { status: 500 },
       ),
     );
   }
+  if (!limit.allowed) return limit.response;
+
+  const finalize = (res: NextResponse) => applyRateLimitHeaders(withNoStore(res), limit.meta);
 
   let body: unknown;
   try {
     body = (await request.json()) as unknown;
   } catch {
-    return withNoStore(
-      NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 }),
-    );
+    return finalize(NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 }));
   }
 
   const parsed = parseRequestOtpInput(body);
   if (!parsed.ok) {
-    return withNoStore(NextResponse.json({ ok: false, error: parsed.error }, { status: 400 }));
+    return finalize(NextResponse.json({ ok: false, error: parsed.error }, { status: 400 }));
   }
 
   const { phone } = parsed.data;
@@ -37,12 +45,12 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     const result = await requestOtpForPhone(phone);
     if (!result.ok) {
-      return withNoStore(
+      return finalize(
         NextResponse.json({ ok: false, error: result.error }, { status: result.status }),
       );
     }
 
-    return withNoStore(
+    return finalize(
       NextResponse.json({
         ok: true,
         phone,
@@ -51,7 +59,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       }),
     );
   } catch {
-    return withNoStore(
+    return finalize(
       NextResponse.json(
         { ok: false, error: "Could not send verification code right now." },
         { status: 500 },

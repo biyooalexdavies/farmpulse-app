@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { AuthView } from "@/components/auth-forms";
+import { formatCountdown, secondsRemaining } from "@/lib/auth/ui-state";
 
 const INPUT_CLASS =
   "mt-1 block min-h-12 w-full rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green";
@@ -12,18 +13,53 @@ const PRIMARY_BTN_CLASS =
 const SECONDARY_BTN_CLASS =
   "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg border border-fp-border bg-fp-bg px-4 text-sm font-semibold text-fp-text transition-colors hover:bg-fp-surface";
 
+const MAX_RECOVERY_ATTEMPTS = 5;
+const RECOVERY_WINDOW_SECONDS = 15 * 60;
+
 interface RecoveryFormProps {
   onSelectView: (view: AuthView) => void;
+}
+
+function useCooldownGuard() {
+  const [attempts, setAttempts] = useState(0);
+  const [lockedUntilMs, setLockedUntilMs] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(0);
+
+  useEffect(() => {
+    if (lockedUntilMs === null) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [lockedUntilMs]);
+
+  const cooldownLeft = secondsRemaining(lockedUntilMs, nowMs);
+  const isLocked = cooldownLeft > 0;
+
+  function recordAttempt(): boolean {
+    const next = attempts + 1;
+    setAttempts(next);
+    if (next >= MAX_RECOVERY_ATTEMPTS) {
+      const now = Date.now();
+      setNowMs(now);
+      setLockedUntilMs(now + RECOVERY_WINDOW_SECONDS * 1000);
+      return false;
+    }
+    return true;
+  }
+
+  return { isLocked, cooldownLeft, recordAttempt };
 }
 
 export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
   const [identifier, setIdentifier] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const { isLocked, cooldownLeft, recordAttempt } = useCooldownGuard();
   const isIdentifierValid = identifier.trim().length >= 5;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isLocked) return;
+
     const rawTrimmed = identifier.trim();
     const normalizedIdentifier = rawTrimmed.includes("@") ? rawTrimmed.toLowerCase() : rawTrimmed;
     setIdentifier(normalizedIdentifier);
@@ -32,6 +68,13 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
       setError("Enter a valid phone number or email address.");
       return;
     }
+
+    if (!recordAttempt()) {
+      setSubmitted(false);
+      setError("Too many reset requests. Please wait 15 minutes before trying again.");
+      return;
+    }
+
     setError(null);
     setSubmitted(true);
   }
@@ -72,8 +115,8 @@ export function ForgotPasswordForm({ onSelectView }: RecoveryFormProps) {
         />
       </div>
 
-      <button type="submit" disabled={!isIdentifierValid} className={PRIMARY_BTN_CLASS}>
-        Send Reset Link
+      <button type="submit" disabled={!isIdentifierValid || isLocked} className={PRIMARY_BTN_CLASS}>
+        {isLocked ? `Try again in ${formatCountdown(cooldownLeft)}` : "Send Reset Link"}
       </button>
 
       <div
@@ -118,12 +161,15 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [updated, setUpdated] = useState(false);
+  const { isLocked, cooldownLeft, recordAttempt } = useCooldownGuard();
   const trimmedPassword = password.trim();
   const trimmedConfirm = confirmPassword.trim();
   const isPasswordValid = trimmedPassword.length >= 8 && trimmedPassword === trimmedConfirm;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isLocked) return;
+
     setPassword(trimmedPassword);
     setConfirmPassword(trimmedConfirm);
     if (trimmedPassword.length < 8) {
@@ -136,6 +182,13 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
       setError("Passwords do not match. Re-enter both fields.");
       return;
     }
+
+    if (!recordAttempt()) {
+      setUpdated(false);
+      setError("Too many attempts. Please wait 15 minutes before trying again.");
+      return;
+    }
+
     setError(null);
     setUpdated(true);
   }
@@ -196,8 +249,8 @@ export function ResetPasswordForm({ onSelectView }: RecoveryFormProps) {
         />
       </div>
 
-      <button type="submit" disabled={!isPasswordValid} className={PRIMARY_BTN_CLASS}>
-        Update Password
+      <button type="submit" disabled={!isPasswordValid || isLocked} className={PRIMARY_BTN_CLASS}>
+        {isLocked ? `Try again in ${formatCountdown(cooldownLeft)}` : "Update Password"}
       </button>
 
       <div
