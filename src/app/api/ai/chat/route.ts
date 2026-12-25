@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import {
   buildAgronomySystemInstruction,
   evaluateAiSafety,
+  extractAiReplyAndMetadata,
   generateGeminiText,
+  inferNigeriaAgroZone,
   isGeminiConfigured,
   parseAiChatInput,
   type AiChatInput,
@@ -26,13 +28,16 @@ function buildPromptContext(
   input: AiChatInput,
   user: { state: string | null; lga: string | null },
 ) {
+  const state = input.plotContext?.state ?? user.state ?? undefined;
+  const lga = input.plotContext?.lga ?? user.lga ?? undefined;
   return {
     ...(input.plotContext?.cropName ? { cropName: input.plotContext.cropName } : {}),
     ...(input.plotContext?.daysSincePlanting !== undefined
       ? { daysSincePlanting: input.plotContext.daysSincePlanting }
       : {}),
-    state: input.plotContext?.state ?? user.state ?? undefined,
-    lga: input.plotContext?.lga ?? user.lga ?? undefined,
+    state,
+    lga,
+    agroZone: inferNigeriaAgroZone(state),
   };
 }
 
@@ -53,7 +58,7 @@ async function handleGeminiTurn(
     input: input.message,
     tier: input.tier,
     systemInstruction,
-    maxOutputTokens: 512,
+    maxOutputTokens: 640,
     thinkingLevel: "low",
     store: false,
   });
@@ -72,12 +77,14 @@ async function handleGeminiTurn(
     return NextResponse.json({ ok: false, error }, { status });
   }
 
-  const reply = safetyNotice ? `${result.text}\n\n${safetyNotice}` : result.text;
+  const { visibleText, metadata } = extractAiReplyAndMetadata(result.text);
+  const reply = safetyNotice ? `${visibleText}\n\n${safetyNotice}` : visibleText;
   return NextResponse.json({
     ok: true,
     reply,
     model: result.model,
     ...(result.interactionId ? { interactionId: result.interactionId } : {}),
+    ...(metadata ? { metadata } : {}),
     ...(safetyNotice ? { safetyNotice } : {}),
   });
 }

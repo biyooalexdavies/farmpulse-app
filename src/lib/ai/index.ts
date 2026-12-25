@@ -10,9 +10,15 @@ export {
 } from "@/lib/ai/config";
 export { generateGeminiText, type GeminiTextRequest, type GeminiTextResult } from "@/lib/ai/client";
 export {
+  AI_META_CLOSE_TAG,
+  AI_META_OPEN_TAG,
   BASE_AGRONOMY_SYSTEM_INSTRUCTION,
   buildAgronomySystemInstruction,
+  extractAiReplyAndMetadata,
+  inferNigeriaAgroZone,
   type AgronomyPromptContext,
+  type ExtractedAiMetadata,
+  type FarmerExpertise,
 } from "@/lib/ai/prompts";
 export {
   AGE_GATE_PROMPT,
