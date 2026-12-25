@@ -9,7 +9,8 @@ import {
   type ChatMessage,
 } from "@/components/ai-chat-panel";
 import { AuthProvider, useAuth } from "@/components/auth-provider";
-import { DashboardSidebar } from "@/components/dashboard-sidebar";
+import { CropTrackerPanel } from "@/components/crop-tracker-panel";
+import { DashboardSidebar, type FarmerDashboardTab } from "@/components/dashboard-sidebar";
 import { useVoiceRecorder } from "@/components/use-voice-recorder";
 import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
 import { compressCropImage, type CompressedCropImage } from "@/lib/offline/image-compression";
@@ -57,6 +58,7 @@ function DashboardShellContent() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [farmerTab, setFarmerTab] = useState<FarmerDashboardTab>("chat");
   const [prompt, setPrompt] = useState("");
   const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
@@ -273,10 +275,18 @@ function DashboardShellContent() {
         mobileOpen={mobileOpen}
         desktopCollapsed={desktopCollapsed}
         switchingRole={switchingRole}
+        farmerTab={farmerTab}
         threads={threads}
         activeThreadId={activeThreadId}
-        onNewChat={handleNewChat}
-        onSelectThread={(threadId) => void loadThreadMessages(threadId)}
+        onSelectFarmerTab={setFarmerTab}
+        onNewChat={() => {
+          setFarmerTab("chat");
+          handleNewChat();
+        }}
+        onSelectThread={(threadId) => {
+          setFarmerTab("chat");
+          void loadThreadMessages(threadId);
+        }}
         onCloseMobile={() => setMobileOpen(false)}
         onToggleDesktop={() => setDesktopCollapsed((prev) => !prev)}
         onSwitchRole={(role) => void handleSwitchRole(role)}
@@ -401,15 +411,23 @@ function DashboardShellContent() {
           className="flex-1 overflow-y-auto bg-fp-bg px-4 py-6"
         >
           {user.activeRole === "FARMER" ? (
-            <AiChatMessages
-              messages={messages}
-              busy={chatBusy}
-              onConfirm18Plus={handleConfirm18Plus}
-            />
+            farmerTab === "crops" ? (
+              <CropTrackerPanel
+                defaultState={user.state ?? ""}
+                defaultLga={user.lga ?? ""}
+                onUnauthorized={handleUnauthorized}
+              />
+            ) : (
+              <AiChatMessages
+                messages={messages}
+                busy={chatBusy}
+                onConfirm18Plus={handleConfirm18Plus}
+              />
+            )
           ) : null}
         </main>
 
-        {user.activeRole === "FARMER" ? (
+        {user.activeRole === "FARMER" && farmerTab === "chat" ? (
           <AiChatComposer
             prompt={prompt}
             inputRef={chatInputRef}
@@ -439,18 +457,31 @@ function DashboardShellContent() {
           aria-label="Bottom navigation"
           className="grid grid-cols-4 border-t border-fp-border bg-fp-bg md:hidden"
         >
-          {bottomTabs.map((tab, index) => (
-            <button
-              key={tab}
-              type="button"
-              aria-current={index === 0 ? "page" : undefined}
-              className={`flex min-h-12 cursor-pointer items-center justify-center px-1 text-xs font-semibold ${
-                index === 0 ? "bg-fp-green-soft text-fp-green" : "text-fp-text-muted"
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+          {bottomTabs.map((tab, index) => {
+            const isFarmer = user.activeRole === "FARMER";
+            const isActive = isFarmer
+              ? (tab === "AI Chat" && farmerTab === "chat") ||
+                (tab === "Crops" && farmerTab === "crops")
+              : index === 0;
+            const handleTabClick = () => {
+              if (!isFarmer) return;
+              if (tab === "AI Chat") setFarmerTab("chat");
+              if (tab === "Crops") setFarmerTab("crops");
+            };
+            return (
+              <button
+                key={tab}
+                type="button"
+                aria-current={isActive ? "page" : undefined}
+                onClick={handleTabClick}
+                className={`flex min-h-12 cursor-pointer items-center justify-center px-1 text-xs font-semibold ${
+                  isActive ? "bg-fp-green-soft text-fp-green" : "text-fp-text-muted"
+                }`}
+              >
+                {tab}
+              </button>
+            );
+          })}
         </nav>
       </div>
     </div>

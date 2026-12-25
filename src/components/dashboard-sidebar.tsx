@@ -5,13 +5,17 @@ import type { ChatThreadSummary } from "@/lib/ai/chat-history";
 import type { PublicUser } from "@/lib/auth/serialize";
 import type { ActiveRoleValue } from "@/lib/auth/validation";
 
+export type FarmerDashboardTab = "chat" | "crops";
+
 interface DashboardSidebarProps {
   user: PublicUser;
   mobileOpen: boolean;
   desktopCollapsed: boolean;
   switchingRole: boolean;
+  farmerTab: FarmerDashboardTab;
   threads: ChatThreadSummary[];
   activeThreadId: string | null;
+  onSelectFarmerTab: (tab: FarmerDashboardTab) => void;
   onNewChat: () => void;
   onSelectThread: (threadId: string) => void;
   onCloseMobile: () => void;
@@ -19,11 +23,6 @@ interface DashboardSidebarProps {
   onSwitchRole: (role: ActiveRoleValue) => void;
   onSignOut: () => void;
 }
-
-const FARMER_NAV = [
-  { href: "/dashboard", label: "AI Chat", active: true },
-  { href: "/", label: "Home", active: false },
-] as const;
 
 const BUYER_NAV = [
   { href: "/dashboard", label: "Marketplace", active: true },
@@ -34,8 +33,10 @@ function SidebarBody({
   user,
   switchingRole,
   showMobileClose,
+  farmerTab,
   threads,
   activeThreadId,
+  onSelectFarmerTab,
   onNewChat,
   onSelectThread,
   onNavigate,
@@ -47,7 +48,6 @@ function SidebarBody({
   showMobileClose: boolean;
   onNavigate: () => void;
 }) {
-  const navItems = user.activeRole === "BUYER" ? BUYER_NAV : FARMER_NAV;
   const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
   const nextRole: ActiveRoleValue = user.activeRole === "FARMER" ? "BUYER" : "FARMER";
 
@@ -130,24 +130,66 @@ function SidebarBody({
         </div>
 
         <nav aria-label="Dashboard sidebar" className="mt-4 flex flex-col gap-2">
-          {navItems.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              aria-current={item.active ? "page" : undefined}
-              onClick={onNavigate}
-              className={`inline-flex min-h-12 items-center rounded-lg px-3 text-sm font-medium transition-colors ${
-                item.active
-                  ? "bg-fp-green-soft text-fp-green"
-                  : "text-fp-text hover:bg-fp-surface hover:text-fp-green"
-              }`}
-            >
-              {item.label}
-            </Link>
-          ))}
+          {user.activeRole === "FARMER" ? (
+            <>
+              <button
+                type="button"
+                aria-current={farmerTab === "chat" ? "page" : undefined}
+                onClick={() => {
+                  onSelectFarmerTab("chat");
+                  onNavigate();
+                }}
+                className={`inline-flex min-h-12 cursor-pointer items-center rounded-lg px-3 text-left text-sm font-medium transition-colors ${
+                  farmerTab === "chat"
+                    ? "bg-fp-green-soft text-fp-green"
+                    : "text-fp-text hover:bg-fp-surface hover:text-fp-green"
+                }`}
+              >
+                AI Chat
+              </button>
+              <button
+                type="button"
+                aria-current={farmerTab === "crops" ? "page" : undefined}
+                onClick={() => {
+                  onSelectFarmerTab("crops");
+                  onNavigate();
+                }}
+                className={`inline-flex min-h-12 cursor-pointer items-center rounded-lg px-3 text-left text-sm font-medium transition-colors ${
+                  farmerTab === "crops"
+                    ? "bg-fp-green-soft text-fp-green"
+                    : "text-fp-text hover:bg-fp-surface hover:text-fp-green"
+                }`}
+              >
+                Crops
+              </button>
+              <Link
+                href="/"
+                onClick={onNavigate}
+                className="inline-flex min-h-12 items-center rounded-lg px-3 text-sm font-medium text-fp-text transition-colors hover:bg-fp-surface hover:text-fp-green"
+              >
+                Home
+              </Link>
+            </>
+          ) : (
+            BUYER_NAV.map((item) => (
+              <Link
+                key={item.label}
+                href={item.href}
+                aria-current={item.active ? "page" : undefined}
+                onClick={onNavigate}
+                className={`inline-flex min-h-12 items-center rounded-lg px-3 text-sm font-medium transition-colors ${
+                  item.active
+                    ? "bg-fp-green-soft text-fp-green"
+                    : "text-fp-text hover:bg-fp-surface hover:text-fp-green"
+                }`}
+              >
+                {item.label}
+              </Link>
+            ))
+          )}
         </nav>
 
-        {user.activeRole === "FARMER" ? (
+        {user.activeRole === "FARMER" && farmerTab === "chat" ? (
           <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-fp-border pt-3">
             <button
               type="button"
@@ -215,8 +257,10 @@ export function DashboardSidebar({
   mobileOpen,
   desktopCollapsed,
   switchingRole,
+  farmerTab,
   threads,
   activeThreadId,
+  onSelectFarmerTab,
   onNewChat,
   onSelectThread,
   onCloseMobile,
@@ -227,8 +271,10 @@ export function DashboardSidebar({
   const sharedProps = {
     user,
     switchingRole,
+    farmerTab,
     threads,
     activeThreadId,
+    onSelectFarmerTab,
     onNewChat,
     onSelectThread,
     onCloseMobile,

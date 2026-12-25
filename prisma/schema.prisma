@@ -48,6 +48,7 @@ model User {
   chatThreads        ChatThread[]
   uploadedImages     UploadedImage[]
   voiceRecordings    VoiceRecording[]
+  cropPlots          CropPlot[]
 }
 
 model OtpChallenge {
@@ -159,4 +160,22 @@ model VoiceRecording {
 
   @@index([userId, createdAt])
   @@index([deleteAt])
+}
+
+model CropPlot {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cropName     String
+  variety      String?
+  sizeValue    Float
+  sizeUnit     String
+  plantingDate DateTime
+  state        String
+  lga          String
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([userId, archivedAt, createdAt])
 }
