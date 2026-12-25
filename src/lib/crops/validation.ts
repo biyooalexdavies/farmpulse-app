@@ -28,7 +28,10 @@ const plantingDateSchema = z
   .trim()
   .refine(isValidCalendarDate, "Enter a valid planting date (YYYY-MM-DD).");
 
+const optionalClientIdSchema = z.string().trim().uuid("Invalid offline client ID.").optional();
+
 export const createCropPlotSchema = z.object({
+  clientId: optionalClientIdSchema,
   cropName: z
     .string()
     .trim()
@@ -168,6 +171,7 @@ const optionalPositiveNumber = z
   .optional();
 
 export const createCropLogSchema = z.object({
+  clientId: optionalClientIdSchema,
   plotId: z.string().trim().min(1, "Select a target plot."),
   category: z.enum(CROP_LOG_CATEGORIES, "Choose a valid log category."),
   summary: z

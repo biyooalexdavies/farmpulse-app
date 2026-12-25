@@ -93,6 +93,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   try {
     const plot = await createCropPlot(auth.user.id, parsed.data);
+    if (plot === "CLIENT_ID_CONFLICT") {
+      return finalize(
+        NextResponse.json({ ok: false, error: "Client ID conflict." }, { status: 409 }),
+      );
+    }
     return finalize(NextResponse.json({ ok: true, plot }, { status: 201 }));
   } catch {
     return finalize(

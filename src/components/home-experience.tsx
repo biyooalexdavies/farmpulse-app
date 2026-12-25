@@ -34,7 +34,18 @@ export function HomeExperience() {
   const [activeView, setActiveView] = useState<MarketingView>("home");
 
   useEffect(() => {
-    document.title = MARKETING_VIEW_TITLES[activeView];
+    const desiredTitle = MARKETING_VIEW_TITLES[activeView];
+    document.title = desiredTitle;
+    const titleEl = document.querySelector("title");
+    if (!titleEl) return;
+    // Re-apply if Next.js streams the initial root <title> after client view switch.
+    const observer = new MutationObserver(() => {
+      if (document.title !== desiredTitle) {
+        document.title = desiredTitle;
+      }
+    });
+    observer.observe(titleEl, { childList: true, characterData: true, subtree: true });
+    return () => observer.disconnect();
   }, [activeView]);
 
   const handleSelectView = (view: MarketingView) => {

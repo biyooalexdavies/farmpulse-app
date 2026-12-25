@@ -64,8 +64,20 @@ export async function listUserRecentLogs(
 export async function createCropLogEntry(
   userId: string,
   input: CreateCropLogInput,
-): Promise<PublicCropLog | null> {
+): Promise<PublicCropLog | "CLIENT_ID_CONFLICT" | null> {
   const prisma = getPrismaClient();
+  if (input.clientId) {
+    const existingLog = await prisma.cropLog.findUnique({
+      where: { clientId: input.clientId },
+      include: { plot: { select: { cropName: true } } },
+    });
+    if (existingLog) {
+      return existingLog.userId === userId
+        ? serializeCropLog(existingLog as CropLogWithPlot)
+        : "CLIENT_ID_CONFLICT";
+    }
+  }
+
   const ownedPlot = await prisma.cropPlot.findFirst({
     where: { id: input.plotId, userId },
     select: { id: true, cropName: true },
@@ -75,6 +87,7 @@ export async function createCropLogEntry(
   const created = await prisma.cropLog.create({
     data: {
       userId,
+      clientId: input.clientId ?? null,
       plotId: ownedPlot.id,
       category: input.category,
       summary: input.summary,

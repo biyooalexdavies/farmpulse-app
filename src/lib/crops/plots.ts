@@ -70,11 +70,18 @@ export async function getUserCropPlot(
 export async function createCropPlot(
   userId: string,
   input: CreateCropPlotInput,
-): Promise<PublicCropPlot> {
+): Promise<PublicCropPlot | "CLIENT_ID_CONFLICT"> {
   const prisma = getPrismaClient();
+  if (input.clientId) {
+    const existing = await prisma.cropPlot.findUnique({ where: { clientId: input.clientId } });
+    if (existing) {
+      return existing.userId === userId ? serializeCropPlot(existing) : "CLIENT_ID_CONFLICT";
+    }
+  }
   const row = await prisma.cropPlot.create({
     data: {
       userId,
+      clientId: input.clientId ?? null,
       cropName: input.cropName,
       variety: input.variety ?? null,
       sizeValue: input.sizeValue,

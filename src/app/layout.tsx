@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Google_Sans } from "next/font/google";
 import type { ReactNode } from "react";
+import { SwRegister } from "@/components/sw-register";
 import {
   buildStructuredDataJson,
   DEFAULT_DESCRIPTION,
@@ -81,6 +82,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: buildStructuredDataJson() }}
         />
+        <SwRegister />
         {children}
       </body>
     </html>

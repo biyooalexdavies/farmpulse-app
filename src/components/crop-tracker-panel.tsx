@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CropPlotCard } from "@/components/crop-plot-card";
 import { CropPlotForm, type CropPlotFormPayload } from "@/components/crop-plot-form";
+import { OfflineLogForm } from "@/components/offline-log-form";
+import { OfflineSyncBanner } from "@/components/offline-sync-banner";
 import {
   CROP_LOG_CATEGORY_LABELS,
   formatNgnAmount,
@@ -10,6 +12,13 @@ import {
   type PublicCropLog,
   type PublicCropPlot,
 } from "@/lib/crops/validation";
+import {
+  flushOfflineQueue,
+  getOfflineQueueCounts,
+  loadOfflineSnapshot,
+  saveOfflineSnapshot,
+  type OfflineQueueCounts,
+} from "@/lib/offline/sync-queue";
 
 interface CropTrackerPanelProps {
   defaultState: string;
@@ -23,6 +32,8 @@ interface PlotApiResponse {
   plots?: PublicCropPlot[];
   plot?: PublicCropPlot;
 }
+
+const EMPTY_COUNTS: OfflineQueueCounts = { plots: 0, textLogs: 0, voiceLogs: 0, total: 0 };
 
 export function CropTrackerPanel({
   defaultState,
@@ -39,43 +50,125 @@ export function CropTrackerPanel({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(true);
+  const [queueCounts, setQueueCounts] = useState<OfflineQueueCounts>(EMPTY_COUNTS);
+  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<string | null>(null);
+
+  const refreshQueueCounts = useCallback(async () => {
+    try {
+      setQueueCounts(await getOfflineQueueCounts());
+    } catch {
+      // Ignore IndexedDB unavailability in restricted browser contexts.
+    }
+  }, []);
+
+  const refreshFromServer = useCallback(async () => {
+    try {
+      const [plotsRes, logsRes] = await Promise.all([
+        fetch("/api/crops?includeArchived=true"),
+        fetch("/api/crops/logs"),
+      ]);
+      if (plotsRes.status === 401 || logsRes.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      const plotsData = (await plotsRes.json()) as PlotApiResponse;
+      if (!plotsRes.ok || !plotsData.ok || !plotsData.plots) {
+        setLoadError(plotsData.error ?? "Could not load your crop plots.");
+        return;
+      }
+      let nextLogs: PublicCropLog[] = [];
+      if (logsRes.ok) {
+        const logsData = (await logsRes.json()) as { ok: boolean; logs?: PublicCropLog[] };
+        if (logsData.ok && logsData.logs) nextLogs = logsData.logs;
+      }
+      setPlots(plotsData.plots);
+      setRecentLogs(nextLogs);
+      setLoadError(null);
+      await saveOfflineSnapshot(plotsData.plots, nextLogs).catch(() => {});
+    } catch {
+      const snapshot = await loadOfflineSnapshot().catch(() => null);
+      if (snapshot) {
+        setPlots(snapshot.plots);
+        setRecentLogs(snapshot.logs);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [onUnauthorized]);
+
+  const runSync = useCallback(async () => {
+    setSyncing(true);
+    try {
+      const result = await flushOfflineQueue();
+      setQueueCounts(result.counts);
+      if (result.authRequired) {
+        setSyncStatus("Please sign in again to sync your saved offline logs.");
+        return;
+      }
+      if (!result.reachable) {
+        setSyncStatus("Still waiting for a stable connection.");
+        return;
+      }
+      const syncedTotal = result.syncedPlots + result.syncedTextLogs + result.syncedVoiceLogs;
+      if (syncedTotal > 0) {
+        setSyncStatus(
+          `Synced ${syncedTotal} offline item${syncedTotal === 1 ? "" : "s"}.${result.failedCount > 0 ? ` ${result.failedCount} could not sync yet.` : ""}`,
+        );
+        await refreshFromServer();
+      } else if (result.failedCount > 0) {
+        setSyncStatus(`${result.failedCount} item(s) could not sync yet. Will retry online.`);
+      } else if (result.counts.total === 0) {
+        setSyncStatus(null);
+      }
+    } finally {
+      setSyncing(false);
+    }
+  }, [refreshFromServer]);
 
   useEffect(() => {
     let active = true;
+    const online = typeof navigator === "undefined" ? true : navigator.onLine;
     void (async () => {
-      try {
-        const [plotsRes, logsRes] = await Promise.all([
-          fetch("/api/crops?includeArchived=true"),
-          fetch("/api/crops/logs"),
-        ]);
-        if (plotsRes.status === 401 || logsRes.status === 401) {
-          if (active) onUnauthorized();
-          return;
+      if (!active) return;
+      setIsOnline(online);
+      await refreshQueueCounts();
+      if (online) {
+        await runSync();
+        await refreshFromServer();
+      } else {
+        const snapshot = await loadOfflineSnapshot().catch(() => null);
+        if (active && snapshot) {
+          setPlots(snapshot.plots);
+          setRecentLogs(snapshot.logs);
         }
-        const plotsData = (await plotsRes.json()) as PlotApiResponse;
-        if (!active) return;
-        if (!plotsRes.ok || !plotsData.ok || !plotsData.plots) {
-          setLoadError(plotsData.error ?? "Could not load your crop plots.");
-          return;
-        }
-        setPlots(plotsData.plots);
-
-        if (logsRes.ok) {
-          const logsData = (await logsRes.json()) as { ok: boolean; logs?: PublicCropLog[] };
-          if (active && logsData.ok && logsData.logs) {
-            setRecentLogs(logsData.logs);
-          }
-        }
-      } catch {
-        if (active) setLoadError("Network error. Check your signal and try again.");
-      } finally {
         if (active) setLoading(false);
       }
     })();
+
+    const onOnline = () => {
+      setIsOnline(true);
+      void runSync();
+    };
+    const onOffline = () => setIsOnline(false);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        setIsOnline(true);
+        void runSync();
+      }
+    };
+
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [onUnauthorized]);
+  }, [refreshFromServer, refreshQueueCounts, runSync]);
 
   async function handleSave(payload: CropPlotFormPayload) {
     setSaving(true);
@@ -94,9 +187,11 @@ export function CropTrackerPanel({
         return setSaveError(data.error ?? "Could not save crop plot.");
       }
       const savedPlot = data.plot;
-      setPlots((prev) =>
-        isEdit ? prev.map((p) => (p.id === savedPlot.id ? savedPlot : p)) : [savedPlot, ...prev],
-      );
+      const nextPlots = isEdit
+        ? plots.map((p) => (p.id === savedPlot.id ? savedPlot : p))
+        : [savedPlot, ...plots];
+      setPlots(nextPlots);
+      await saveOfflineSnapshot(nextPlots, recentLogs).catch(() => {});
       setFormOpen(false);
       setEditingPlot(null);
     } catch {
@@ -123,9 +218,8 @@ export function CropTrackerPanel({
       const updated = data.plot;
       const nextPlots = plots.map((p) => (p.id === updated.id ? updated : p));
       setPlots(nextPlots);
-      if (!archived && nextPlots.every((p) => !p.archivedAt)) {
-        setShowArchived(false);
-      }
+      if (!archived && nextPlots.every((p) => !p.archivedAt)) setShowArchived(false);
+      await saveOfflineSnapshot(nextPlots, recentLogs).catch(() => {});
     } catch {
       setLoadError("Network error. Check your signal and try again.");
     } finally {
@@ -160,27 +254,27 @@ export function CropTrackerPanel({
         </button>
       </div>
 
+      <OfflineSyncBanner
+        isOnline={isOnline}
+        counts={queueCounts}
+        syncing={syncing}
+        statusMessage={syncStatus}
+        onSyncNow={() => void runSync()}
+      />
+
       {archivedPlots.length > 0 || showArchived ? (
         <div className="flex gap-2">
           <button
             type="button"
             onClick={() => setShowArchived(false)}
-            className={`inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-3 text-xs font-semibold ${
-              !showArchived
-                ? "border-fp-green bg-fp-green-soft text-fp-green"
-                : "border-fp-border bg-fp-bg text-fp-text-muted"
-            }`}
+            className={`inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-3 text-xs font-semibold ${!showArchived ? "border-fp-green bg-fp-green-soft text-fp-green" : "border-fp-border bg-fp-bg text-fp-text-muted"}`}
           >
             Active ({activePlots.length})
           </button>
           <button
             type="button"
             onClick={() => setShowArchived(true)}
-            className={`inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-3 text-xs font-semibold ${
-              showArchived
-                ? "border-fp-green bg-fp-green-soft text-fp-green"
-                : "border-fp-border bg-fp-bg text-fp-text-muted"
-            }`}
+            className={`inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border px-3 text-xs font-semibold ${showArchived ? "border-fp-green bg-fp-green-soft text-fp-green" : "border-fp-border bg-fp-bg text-fp-text-muted"}`}
           >
             Archived ({archivedPlots.length})
           </button>
@@ -242,6 +336,22 @@ export function CropTrackerPanel({
           ))}
         </ul>
       )}
+
+      {!loading && activePlots.length > 0 ? (
+        <OfflineLogForm
+          plots={activePlots}
+          isOnline={isOnline}
+          onQueued={(msg) => {
+            setSyncStatus(msg);
+            void refreshQueueCounts();
+          }}
+          onSavedOnline={() => {
+            setSyncStatus("Activity log saved.");
+            void refreshFromServer();
+          }}
+          onUnauthorized={onUnauthorized}
+        />
+      ) : null}
 
       {!loading && recentLogs.length > 0 ? (
         <div className="mt-2 border-t border-fp-border pt-4">

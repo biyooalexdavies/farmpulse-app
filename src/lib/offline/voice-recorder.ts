@@ -3,6 +3,11 @@ export const MAX_VOICE_BYTES = 1024 * 1024;
 export const MIN_VOICE_BYTES = 64;
 export const VOICE_BITRATE_BPS = 24_000;
 
+export const MAX_OFFLINE_VOICE_CLIPS = 10;
+export const MAX_OFFLINE_VOICE_SECONDS = 30;
+export const MAX_OFFLINE_VOICE_BYTES = 100 * 1024;
+export const OFFLINE_VOICE_BITRATE_BPS = 16_000;
+
 export const ALLOWED_AUDIO_MIMES = [
   "audio/webm",
   "audio/ogg",

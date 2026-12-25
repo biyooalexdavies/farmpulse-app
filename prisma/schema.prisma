@@ -178,6 +178,7 @@ model VoiceRecording {
 model CropPlot {
   id           String    @id @default(cuid())
   userId       String
+  clientId     String?   @unique
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   cropName     String
   variety      String?
@@ -197,6 +198,7 @@ model CropPlot {
 model CropLog {
   id         String          @id @default(cuid())
   userId     String
+  clientId   String?         @unique
   user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   plotId     String
   plot       CropPlot        @relation(fields: [plotId], references: [id], onDelete: Cascade)

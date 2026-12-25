@@ -93,6 +93,11 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   try {
     const log = await createCropLogEntry(auth.user.id, parsed.data);
+    if (log === "CLIENT_ID_CONFLICT") {
+      return finalize(
+        NextResponse.json({ ok: false, error: "Client ID conflict." }, { status: 409 }),
+      );
+    }
     if (!log) {
       return finalize(NextResponse.json({ ok: false, error: "Plot not found." }, { status: 404 }));
     }
