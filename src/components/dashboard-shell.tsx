@@ -11,6 +11,7 @@ import {
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
+import { compressCropImage, type CompressedCropImage } from "@/lib/offline/image-compression";
 import type { PublicUser } from "@/lib/auth/serialize";
 import type { ActiveRoleValue } from "@/lib/auth/validation";
 
@@ -58,6 +59,9 @@ function DashboardShellContent() {
   const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [attachedImage, setAttachedImage] = useState<CompressedCropImage | null>(null);
+  const [compressingImage, setCompressingImage] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
 
   const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
@@ -110,7 +114,27 @@ function DashboardShellContent() {
     };
   }, [user.activeRole, router, loadThreadMessages]);
 
-  async function sendChatMessage(text: string, ageConfirmed18Plus: boolean) {
+  async function handleFileSelected(file: File) {
+    setImageError(null);
+    setCompressingImage(true);
+    try {
+      const result = await compressCropImage(file);
+      if (!result.ok) {
+        setAttachedImage(null);
+        setImageError(result.error);
+        return;
+      }
+      setAttachedImage(result.data);
+    } finally {
+      setCompressingImage(false);
+    }
+  }
+
+  async function sendChatMessage(
+    text: string,
+    ageConfirmed18Plus: boolean,
+    image: CompressedCropImage | null,
+  ) {
     setChatBusy(true);
     try {
       const res = await fetch("/api/ai/chat", {
@@ -120,6 +144,16 @@ function DashboardShellContent() {
           message: text,
           ageConfirmed18Plus,
           ...(activeThreadId ? { threadId: activeThreadId } : {}),
+          ...(image
+            ? {
+                image: {
+                  mimeType: image.mimeType,
+                  dataBase64: image.dataBase64,
+                  width: image.width,
+                  height: image.height,
+                },
+              }
+            : {}),
         }),
       });
       if (res.status === 401) {
@@ -172,10 +206,21 @@ function DashboardShellContent() {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = prompt.trim();
-    if (!trimmed || chatBusy) return;
+    if ((!trimmed && !attachedImage) || chatBusy || compressingImage) return;
+    const imageToSend = attachedImage;
     setPrompt("");
-    setMessages((prev) => [...prev, { id: makeMessageId(), role: "user", content: trimmed }]);
-    void sendChatMessage(trimmed, false);
+    setAttachedImage(null);
+    setImageError(null);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: makeMessageId(),
+        role: "user",
+        content: trimmed || "Please inspect this crop photo.",
+        imagePreviewUrl: imageToSend?.previewUrl,
+      },
+    ]);
+    void sendChatMessage(trimmed, false, imageToSend);
   }
 
   function handleConfirm18Plus(messageId: string, originalPrompt: string) {
@@ -185,13 +230,15 @@ function DashboardShellContent() {
         item.id === messageId ? { ...item, requiresAgeConfirmation: false } : item,
       ),
     );
-    void sendChatMessage(originalPrompt, true);
+    void sendChatMessage(originalPrompt, true, null);
   }
 
   function handleNewChat() {
     setActiveThreadId(null);
     setMessages([]);
     setPrompt("");
+    setAttachedImage(null);
+    setImageError(null);
   }
 
   async function handleSwitchRole(targetRole: ActiveRoleValue) {
@@ -346,8 +393,16 @@ function DashboardShellContent() {
           <AiChatComposer
             prompt={prompt}
             busy={chatBusy}
+            compressing={compressingImage}
+            attachedImage={attachedImage}
+            imageError={imageError}
             onPromptChange={setPrompt}
             onPromptBlur={() => setPrompt((prev) => prev.trim())}
+            onFileSelected={(file) => void handleFileSelected(file)}
+            onRemoveImage={() => {
+              setAttachedImage(null);
+              setImageError(null);
+            }}
             onSubmit={handleSubmit}
           />
         ) : null}

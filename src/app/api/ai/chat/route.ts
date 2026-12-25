@@ -3,6 +3,7 @@ import {
   AGE_GATE_PROMPT,
   AGROCHEMICAL_SAFETY_NOTICE,
   BANNED_CHEMICAL_REPLY,
+  DEFAULT_IMAGE_ANALYSIS_PROMPT,
   MEDICAL_EMERGENCY_REPLY,
   buildAgronomySystemInstruction,
   classifyAiRequest,
@@ -63,6 +64,11 @@ function buildRoutingPayload(classification: AiClassification, selectedTier: "fl
   };
 }
 
+function buildStoredUserMessage(input: AiChatInput): string {
+  const effective = input.message || DEFAULT_IMAGE_ANALYSIS_PROMPT;
+  return input.image ? `[Crop photo attached] ${effective}` : effective;
+}
+
 async function persistSafetyResponse(
   userId: string,
   input: AiChatInput,
@@ -77,13 +83,15 @@ async function persistSafetyResponse(
   const saved = await persistChatExchange({
     userId,
     threadId: input.threadId,
-    userMessage: input.message,
+    userMessage: buildStoredUserMessage(input),
     assistantReply: opts.reply,
     classification: opts.classification,
     selectedTier: opts.classification ? "flash" : undefined,
     blocked: opts.blocked,
     requiresAgeConfirmation: opts.requiresAgeConfirmation,
-    originalPrompt: opts.requiresAgeConfirmation ? input.message : undefined,
+    originalPrompt: opts.requiresAgeConfirmation
+      ? input.message || DEFAULT_IMAGE_ANALYSIS_PROMPT
+      : undefined,
     safetyReason: opts.safetyReason,
   });
 
@@ -141,8 +149,9 @@ async function handleClassifiedTurn(
     );
   }
 
+  const effectiveMessage = input.message || DEFAULT_IMAGE_ANALYSIS_PROMPT;
   const promptContext = buildPromptContext(input, user);
-  const classification = await classifyAiRequest(input.message, {
+  const classification = await classifyAiRequest(effectiveMessage, {
     state: promptContext.state,
     lga: promptContext.lga,
     cropName: promptContext.cropName,
@@ -154,11 +163,19 @@ async function handleClassifiedTurn(
   const safetyNotice =
     initialSafetyNotice ??
     (classification.safetyFlag === "agrochemical_18plus" ? AGROCHEMICAL_SAFETY_NOTICE : undefined);
-  const selectedTier = input.tier === "auto" ? classification.recommendedTier : input.tier;
+  // Route multimodal crop photos to the long/vision tier per gemini-agronomy-ai skill.
+  const selectedTier = input.image
+    ? "long"
+    : input.tier === "auto"
+      ? classification.recommendedTier
+      : input.tier;
   const history = input.threadId ? await getRecentHistoryTurns(user.id, input.threadId) : [];
 
   const result = await generateGeminiText({
-    input: input.message,
+    input: effectiveMessage,
+    ...(input.image
+      ? { image: { mimeType: input.image.mimeType, dataBase64: input.image.dataBase64 } }
+      : {}),
     history,
     tier: selectedTier,
     systemInstruction: buildAgronomySystemInstruction(promptContext),
@@ -189,7 +206,7 @@ async function handleClassifiedTurn(
     persistChatExchange({
       userId: user.id,
       threadId: input.threadId,
-      userMessage: input.message,
+      userMessage: buildStoredUserMessage(input),
       assistantReply: reply,
       model: result.model,
       classification,

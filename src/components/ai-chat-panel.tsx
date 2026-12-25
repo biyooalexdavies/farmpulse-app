@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, type FormEvent } from "react";
+import { useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
+import { formatFileSize, type CompressedCropImage } from "@/lib/offline/image-compression";
 
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  imagePreviewUrl?: string;
   blocked?: boolean;
   requiresAgeConfirmation?: boolean;
   originalPrompt?: string;
@@ -66,6 +68,14 @@ export function AiChatMessages({ messages, busy, onConfirm18Plus }: AiChatMessag
             data-testid={isUser ? "chat-user-message" : "chat-assistant-message"}
             className={`max-w-[90%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap break-words ${bubbleClass}`}
           >
+            {message.imagePreviewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={message.imagePreviewUrl}
+                alt="Uploaded crop photo"
+                className="mb-2 max-h-56 w-auto rounded-lg object-cover"
+              />
+            ) : null}
             <p>{message.content}</p>
             {message.requiresAgeConfirmation && message.originalPrompt ? (
               <button
@@ -99,48 +109,146 @@ export function AiChatMessages({ messages, busy, onConfirm18Plus }: AiChatMessag
 interface AiChatComposerProps {
   prompt: string;
   busy: boolean;
+  compressing: boolean;
+  attachedImage: CompressedCropImage | null;
+  imageError: string | null;
   onPromptChange: (value: string) => void;
   onPromptBlur: () => void;
+  onFileSelected: (file: File) => void;
+  onRemoveImage: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
 
 export function AiChatComposer({
   prompt,
   busy,
+  compressing,
+  attachedImage,
+  imageError,
   onPromptChange,
   onPromptBlur,
+  onFileSelected,
+  onRemoveImage,
   onSubmit,
 }: AiChatComposerProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const canSend = !busy && !compressing && (prompt.trim().length > 0 || attachedImage !== null);
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) onFileSelected(file);
+  }
+
   return (
     <div className="border-t border-fp-border bg-fp-bg px-4 py-3">
-      <form
-        onSubmit={onSubmit}
-        aria-label="FarmPulse AI chat"
-        aria-busy={busy}
-        className="mx-auto flex max-w-3xl items-center gap-2"
-      >
-        <label htmlFor="dashboard-chat-input" className="sr-only">
-          Ask FarmPulse AI
-        </label>
-        <input
-          id="dashboard-chat-input"
-          name="prompt"
-          type="text"
-          value={prompt}
-          disabled={busy}
-          onChange={(event) => onPromptChange(event.target.value)}
-          onBlur={onPromptBlur}
-          placeholder="Ask about your crops or log an activity..."
-          className="min-h-12 min-w-0 flex-1 rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green disabled:opacity-60"
-        />
-        <button
-          type="submit"
-          disabled={busy || prompt.trim().length === 0}
-          className="inline-flex min-h-12 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-fp-green px-5 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:cursor-not-allowed disabled:opacity-60"
+      <div className="mx-auto max-w-3xl space-y-2">
+        {imageError ? (
+          <p
+            role="alert"
+            data-testid="chat-image-error"
+            className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900"
+          >
+            {imageError}
+          </p>
+        ) : null}
+
+        {compressing ? (
+          <p role="status" className="text-xs font-medium text-fp-text-muted">
+            Shrinking photo for faster upload...
+          </p>
+        ) : null}
+
+        {attachedImage ? (
+          <div
+            data-testid="chat-image-preview"
+            className="flex items-center justify-between gap-3 rounded-lg border border-fp-border bg-fp-surface p-2"
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={attachedImage.previewUrl}
+                alt="Selected crop photo preview"
+                className="h-12 w-12 shrink-0 rounded-md object-cover"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-fp-text">
+                  {attachedImage.originalName}
+                </p>
+                <p data-testid="chat-image-meta" className="text-xs text-fp-text-muted">
+                  {attachedImage.width}×{attachedImage.height}px ·{" "}
+                  {formatFileSize(attachedImage.sizeBytes)}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Remove attached photo"
+              disabled={busy}
+              onClick={onRemoveImage}
+              className="inline-flex min-h-12 min-w-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-fp-border bg-fp-bg text-sm font-semibold text-fp-text hover:bg-fp-surface disabled:opacity-60"
+            >
+              ×
+            </button>
+          </div>
+        ) : null}
+
+        <form
+          onSubmit={onSubmit}
+          aria-label="FarmPulse AI chat"
+          aria-busy={busy || compressing}
+          className="flex items-center gap-2"
         >
-          {busy ? "Sending..." : "Send"}
-        </button>
-      </form>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg"
+            aria-label="Upload crop photo"
+            data-testid="chat-image-input"
+            onChange={handleFileChange}
+            className="sr-only"
+          />
+          <button
+            type="button"
+            aria-label="Attach crop photo"
+            disabled={busy || compressing}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex min-h-12 min-w-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-fp-border bg-fp-bg text-fp-text transition-colors hover:bg-fp-surface disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M4 7H7L9 4H15L17 7H20C21.1 7 22 7.9 22 9V18C22 19.1 21.1 20 20 20H4C2.9 20 2 19.1 2 18V9C2 7.9 2.9 7 4 7Z"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinejoin="round"
+              />
+              <circle cx="12" cy="13.5" r="3.5" stroke="currentColor" strokeWidth="2" />
+            </svg>
+          </button>
+
+          <label htmlFor="dashboard-chat-input" className="sr-only">
+            Ask FarmPulse AI
+          </label>
+          <input
+            id="dashboard-chat-input"
+            name="prompt"
+            type="text"
+            value={prompt}
+            disabled={busy}
+            onChange={(event) => onPromptChange(event.target.value)}
+            onBlur={onPromptBlur}
+            placeholder="Ask about your crops or attach a photo..."
+            className="min-h-12 min-w-0 flex-1 rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={!canSend}
+            className="inline-flex min-h-12 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-fp-green px-5 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {busy ? "Sending..." : "Send"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

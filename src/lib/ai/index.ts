@@ -14,6 +14,7 @@ export {
   generateGeminiText,
   getOrCreateGeminiClient,
   type GeminiHistoryTurn,
+  type GeminiInlineImage,
   type GeminiTextRequest,
   type GeminiTextResult,
 } from "@/lib/ai/client";
@@ -61,4 +62,12 @@ export {
   evaluateAiSafety,
   type SafetyDecision,
 } from "@/lib/ai/safety";
-export { parseAiChatInput, type AiChatInput } from "@/lib/ai/validation";
+export {
+  ALLOWED_IMAGE_MIMES,
+  DEFAULT_IMAGE_ANALYSIS_PROMPT,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGE_WIDTH_PX,
+  parseAiChatInput,
+  type AiChatImageInput,
+  type AiChatInput,
+} from "@/lib/ai/validation";

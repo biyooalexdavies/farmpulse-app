@@ -6,8 +6,14 @@ export interface GeminiHistoryTurn {
   text: string;
 }
 
+export interface GeminiInlineImage {
+  mimeType: "image/png" | "image/webp" | "image/jpeg";
+  dataBase64: string;
+}
+
 export interface GeminiTextRequest {
   input: string;
+  image?: GeminiInlineImage;
   history?: readonly GeminiHistoryTurn[];
   tier?: GeminiModelTier;
   systemInstruction?: string;
@@ -68,6 +74,18 @@ export async function generateGeminiText(request: GeminiTextRequest): Promise<Ge
   let lastError = "Gemini request failed.";
   let lastStatus: 429 | 502 | 503 | 504 = 502;
 
+  const currentParts = request.image
+    ? [
+        { text: trimmedInput },
+        {
+          inlineData: {
+            mimeType: request.image.mimeType,
+            data: request.image.dataBase64,
+          },
+        },
+      ]
+    : [{ text: trimmedInput }];
+
   const contents =
     request.history && request.history.length > 0
       ? [
@@ -75,9 +93,11 @@ export async function generateGeminiText(request: GeminiTextRequest): Promise<Ge
             role: turn.role,
             parts: [{ text: turn.text }],
           })),
-          { role: "user" as const, parts: [{ text: trimmedInput }] },
+          { role: "user" as const, parts: currentParts },
         ]
-      : trimmedInput;
+      : request.image
+        ? [{ role: "user" as const, parts: currentParts }]
+        : trimmedInput;
 
   for (const model of models) {
     const startedAt = Date.now();
