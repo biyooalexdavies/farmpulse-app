@@ -1,0 +1,139 @@
+import { NextResponse } from "next/server";
+import {
+  buildAgronomySystemInstruction,
+  evaluateAiSafety,
+  generateGeminiText,
+  isGeminiConfigured,
+  parseAiChatInput,
+  type AiChatInput,
+} from "@/lib/ai";
+import {
+  applyRateLimitHeaders,
+  assertSameOrigin,
+  enforceIpRateLimit,
+  withNoStore,
+  type RateLimitPolicy,
+} from "@/lib/auth/security";
+import { getAuthenticatedContext, refreshOrRotateSession } from "@/lib/auth/session";
+
+const AI_CHAT_RATE_LIMIT: RateLimitPolicy = {
+  scope: "ai-chat",
+  maxRequests: 30,
+  windowMs: 15 * 60 * 1000,
+};
+
+function buildPromptContext(
+  input: AiChatInput,
+  user: { state: string | null; lga: string | null },
+) {
+  return {
+    ...(input.plotContext?.cropName ? { cropName: input.plotContext.cropName } : {}),
+    ...(input.plotContext?.daysSincePlanting !== undefined
+      ? { daysSincePlanting: input.plotContext.daysSincePlanting }
+      : {}),
+    state: input.plotContext?.state ?? user.state ?? undefined,
+    lga: input.plotContext?.lga ?? user.lga ?? undefined,
+  };
+}
+
+async function handleGeminiTurn(
+  input: AiChatInput,
+  user: { state: string | null; lga: string | null },
+  safetyNotice?: string,
+): Promise<NextResponse> {
+  if (!isGeminiConfigured()) {
+    return NextResponse.json(
+      { ok: false, error: "AI service is not configured right now." },
+      { status: 503 },
+    );
+  }
+
+  const systemInstruction = buildAgronomySystemInstruction(buildPromptContext(input, user));
+  const result = await generateGeminiText({
+    input: input.message,
+    tier: input.tier,
+    systemInstruction,
+    maxOutputTokens: 512,
+    thinkingLevel: "low",
+    store: false,
+  });
+
+  if (!result.ok) {
+    console.error("[FarmPulse AI] Gemini request failed:", result.error);
+    const status = result.status ?? 502;
+    const error =
+      status === 503
+        ? "FarmPulse AI is busy right now. Please try again in a moment."
+        : status === 429
+          ? "FarmPulse AI is handling many requests right now. Please wait a moment and try again."
+          : status === 504
+            ? "FarmPulse AI took too long to respond. Please try again."
+            : "Could not generate agronomy advice right now. Please try again.";
+    return NextResponse.json({ ok: false, error }, { status });
+  }
+
+  const reply = safetyNotice ? `${result.text}\n\n${safetyNotice}` : result.text;
+  return NextResponse.json({
+    ok: true,
+    reply,
+    model: result.model,
+    ...(result.interactionId ? { interactionId: result.interactionId } : {}),
+    ...(safetyNotice ? { safetyNotice } : {}),
+  });
+}
+
+export async function POST(request: Request): Promise<NextResponse> {
+  const originError = assertSameOrigin(request);
+  if (originError) return originError;
+
+  let limit: Awaited<ReturnType<typeof enforceIpRateLimit>>;
+  try {
+    limit = await enforceIpRateLimit(request, AI_CHAT_RATE_LIMIT);
+  } catch {
+    return withNoStore(
+      NextResponse.json(
+        { ok: false, error: "AI service is unavailable right now." },
+        { status: 500 },
+      ),
+    );
+  }
+  if (!limit.allowed) return limit.response;
+
+  const finalize = (res: NextResponse) => applyRateLimitHeaders(withNoStore(res), limit.meta);
+
+  const auth = await getAuthenticatedContext();
+  if (!auth) {
+    return finalize(
+      NextResponse.json({ ok: false, error: "Please log in first." }, { status: 401 }),
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = (await request.json()) as unknown;
+  } catch {
+    return finalize(NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 }));
+  }
+
+  const parsed = parseAiChatInput(body);
+  if (!parsed.ok) {
+    return finalize(NextResponse.json({ ok: false, error: parsed.error }, { status: 400 }));
+  }
+
+  const safety = evaluateAiSafety(parsed.data.message, parsed.data.ageConfirmed18Plus);
+  let response: NextResponse;
+  if (safety.action === "block") {
+    response = finalize(
+      NextResponse.json({ ok: true, blocked: true, reason: safety.reason, reply: safety.reply }),
+    );
+  } else if (safety.action === "require_age_gate") {
+    response = finalize(
+      NextResponse.json({ ok: true, requiresAgeConfirmation: true, reply: safety.reply }),
+    );
+  } else {
+    response = finalize(await handleGeminiTurn(parsed.data, auth.user, safety.safetyNotice));
+  }
+
+  await refreshOrRotateSession(auth.session, response);
+  return response;
+}
