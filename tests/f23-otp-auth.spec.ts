@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+function makeTestIp(): string {
+  return `10.23.${Math.floor(1 + Math.random() * 250)}.${Math.floor(1 + Math.random() * 250)}`;
+}
+
 function makeTestPhone(): string {
   const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
   return `+234800${suffix}`;
@@ -13,7 +17,9 @@ function makeTestEmail(): string {
 test.describe("F23: Phone Number OTP Registration & Session Security", () => {
   test("F23: new user completes OTP login, onboarding, session persistence, and logout on 360x800", async ({
     page,
+    context,
   }) => {
+    await context.setExtraHTTPHeaders({ "X-Forwarded-For": makeTestIp() });
     const phone = makeTestPhone();
     await page.goto("/auth");
     const sendBtn = page.getByRole("button", { name: "Send 6-Digit SMS Code" });
@@ -108,7 +114,11 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     await expect(submitBtn).toBeEnabled();
   });
 
-  test("F23: validates email live on Sign Up and saves email to database", async ({ page }) => {
+  test("F23: validates email live on Sign Up and saves email to database", async ({
+    page,
+    context,
+  }) => {
+    await context.setExtraHTTPHeaders({ "X-Forwarded-For": makeTestIp() });
     let requestCount = 0;
     await page.route("**/api/auth/request-otp", (route) => {
       requestCount += 1;
@@ -165,7 +175,9 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
 
   test("F23: persists mid-OTP step across reload with expiry & resend timers and clears on Change Phone", async ({
     page,
+    context,
   }) => {
+    await context.setExtraHTTPHeaders({ "X-Forwarded-For": makeTestIp() });
     const phone = makeTestPhone();
     await page.goto("/auth");
     const sendBtn = page.getByRole("button", { name: "Send 6-Digit SMS Code" });
@@ -195,7 +207,7 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     request,
   }) => {
     const phone = makeTestPhone();
-    const testIp = `203.0.113.${Math.floor(1 + Math.random() * 250)}`;
+    const testIp = makeTestIp();
 
     for (let attempt = 1; attempt <= 5; attempt += 1) {
       const res = await request.post("/api/auth/request-otp", {
@@ -221,7 +233,7 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
   test("F23: enforces DB-backed IP rate limit (20/15m) with Retry-After and X-RateLimit headers", async ({
     request,
   }) => {
-    const testIp = `198.51.100.${Math.floor(1 + Math.random() * 250)}`;
+    const testIp = makeTestIp();
 
     const meRes = await request.get("/api/auth/me", {
       headers: { "X-Forwarded-For": testIp },
@@ -260,7 +272,7 @@ test.describe("F23: Phone Number OTP Registration & Session Security", () => {
     request,
   }) => {
     const phone = makeTestPhone();
-    const testIp = `192.0.2.${Math.floor(1 + Math.random() * 250)}`;
+    const testIp = makeTestIp();
 
     const csrfRes = await request.post("/api/auth/request-otp", {
       headers: { Origin: "https://evil.example", "X-Forwarded-For": testIp },

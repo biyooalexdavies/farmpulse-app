@@ -1,0 +1,222 @@
+import type { AiClassification } from "@/lib/ai/classifier";
+import type { GeminiHistoryTurn } from "@/lib/ai/client";
+import { getPrismaClient } from "@/lib/prisma";
+
+const TX_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
+const MAX_TITLE_LENGTH = 60;
+const MAX_CONTEXT_TURNS = 6;
+
+export interface ChatThreadSummary {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PersistedChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  model: string | null;
+  blocked: boolean;
+  requiresAgeConfirmation: boolean;
+  originalPrompt: string | null;
+  safetyReason: string | null;
+  createdAt: string;
+}
+
+export interface PersistExchangeInput {
+  userId: string;
+  threadId?: string;
+  userMessage: string;
+  assistantReply: string;
+  model?: string;
+  classification?: AiClassification;
+  selectedTier?: "flash" | "long";
+  blocked?: boolean;
+  requiresAgeConfirmation?: boolean;
+  originalPrompt?: string;
+  safetyReason?: string;
+}
+
+export interface PersistExchangeResult {
+  threadId: string;
+  threadTitle: string;
+  userMessageId: string;
+  assistantMessageId: string;
+}
+
+export function deriveThreadTitle(message: string): string {
+  const cleaned = message.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= MAX_TITLE_LENGTH) {
+    return cleaned || "New farm chat";
+  }
+  return `${cleaned.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`;
+}
+
+export async function listUserThreads(userId: string, limit = 20): Promise<ChatThreadSummary[]> {
+  const prisma = getPrismaClient();
+  const rows = await prisma.chatThread.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    take: limit,
+    select: { id: true, title: true, createdAt: true, updatedAt: true },
+  });
+
+  return rows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }));
+}
+
+export async function getUserThreadMessages(
+  userId: string,
+  threadId: string,
+  limit = 60,
+): Promise<{ thread: ChatThreadSummary; messages: PersistedChatMessage[] } | null> {
+  const prisma = getPrismaClient();
+  const thread = await prisma.chatThread.findFirst({
+    where: { id: threadId, userId },
+    select: { id: true, title: true, createdAt: true, updatedAt: true },
+  });
+  if (!thread) return null;
+
+  const rows = await prisma.chatMessage.findMany({
+    where: { threadId: thread.id },
+    orderBy: { createdAt: "asc" },
+    take: limit,
+  });
+
+  return {
+    thread: {
+      id: thread.id,
+      title: thread.title,
+      createdAt: thread.createdAt.toISOString(),
+      updatedAt: thread.updatedAt.toISOString(),
+    },
+    messages: rows.map((row) => ({
+      id: row.id,
+      role: row.role === "USER" ? "user" : "assistant",
+      content: row.content,
+      model: row.model,
+      blocked: row.blocked,
+      requiresAgeConfirmation: row.requiresAgeConfirmation,
+      originalPrompt: row.originalPrompt,
+      safetyReason: row.safetyReason,
+      createdAt: row.createdAt.toISOString(),
+    })),
+  };
+}
+
+export async function verifyThreadOwnership(
+  userId: string,
+  threadId: string,
+): Promise<{ id: string; title: string } | null> {
+  const prisma = getPrismaClient();
+  return prisma.chatThread.findFirst({
+    where: { id: threadId, userId },
+    select: { id: true, title: true },
+  });
+}
+
+export async function getRecentHistoryTurns(
+  userId: string,
+  threadId: string,
+): Promise<GeminiHistoryTurn[]> {
+  const prisma = getPrismaClient();
+  const owned = await prisma.chatThread.findFirst({
+    where: { id: threadId, userId },
+    select: { id: true },
+  });
+  if (!owned) return [];
+
+  const rows = await prisma.chatMessage.findMany({
+    where: { threadId, blocked: false, requiresAgeConfirmation: false },
+    orderBy: { createdAt: "desc" },
+    take: MAX_CONTEXT_TURNS,
+    select: { role: true, content: true },
+  });
+
+  return rows.reverse().map((row) => ({
+    role: row.role === "USER" ? "user" : "model",
+    text: row.content,
+  }));
+}
+
+export async function persistChatExchange(
+  input: PersistExchangeInput,
+): Promise<PersistExchangeResult> {
+  const prisma = getPrismaClient();
+  const now = new Date();
+  const assistantTime = new Date(now.getTime() + 1);
+
+  return prisma.$transaction(async (tx) => {
+    let threadId = input.threadId;
+    let threadTitle = deriveThreadTitle(input.userMessage);
+
+    if (threadId) {
+      const existing = await tx.chatThread.findFirst({
+        where: { id: threadId, userId: input.userId },
+        select: { id: true, title: true },
+      });
+      if (!existing) {
+        throw new Error("THREAD_NOT_FOUND");
+      }
+      threadTitle = existing.title;
+      await tx.chatThread.update({
+        where: { id: existing.id },
+        data: { updatedAt: assistantTime },
+      });
+    } else {
+      const created = await tx.chatThread.create({
+        data: {
+          userId: input.userId,
+          title: threadTitle,
+          createdAt: now,
+          updatedAt: assistantTime,
+        },
+        select: { id: true, title: true },
+      });
+      threadId = created.id;
+      threadTitle = created.title;
+    }
+
+    const userMsg = await tx.chatMessage.create({
+      data: {
+        threadId,
+        role: "USER",
+        content: input.userMessage,
+        createdAt: now,
+      },
+      select: { id: true },
+    });
+
+    const assistantMsg = await tx.chatMessage.create({
+      data: {
+        threadId,
+        role: "ASSISTANT",
+        content: input.assistantReply,
+        model: input.model ?? null,
+        classifierModel: input.classification?.classifierModel ?? null,
+        complexity: input.classification?.complexity ?? null,
+        category: input.classification?.category ?? null,
+        selectedTier: input.selectedTier ?? null,
+        blocked: Boolean(input.blocked),
+        requiresAgeConfirmation: Boolean(input.requiresAgeConfirmation),
+        originalPrompt: input.requiresAgeConfirmation ? (input.originalPrompt ?? null) : null,
+        safetyReason: input.safetyReason ?? null,
+        createdAt: assistantTime,
+      },
+      select: { id: true },
+    });
+
+    return {
+      threadId,
+      threadTitle,
+      userMessageId: userMsg.id,
+      assistantMessageId: assistantMsg.id,
+    };
+  }, TX_OPTIONS);
+}

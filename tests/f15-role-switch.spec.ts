@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+function makeTestIp(): string {
+  return `10.22.${Math.floor(1 + Math.random() * 250)}.${Math.floor(1 + Math.random() * 250)}`;
+}
+
 function makeTestPhone(): string {
   const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
   return `+234800${suffix}`;
@@ -13,7 +17,9 @@ function makeTestEmail(): string {
 test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
   test("F15: user with both roles switches between Farmer and Buyer views in 2 taps", async ({
     page,
+    context,
   }) => {
+    await context.setExtraHTTPHeaders({ "X-Forwarded-For": makeTestIp() });
     const phone = makeTestPhone();
 
     await page.goto("/auth");
@@ -39,7 +45,9 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
     await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });
 
     // Starts in Farmer view with Farmer bottom nav tabs
-    await expect(page.getByRole("heading", { name: "Farmer Dashboard" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Farmer Dashboard" })).toBeVisible({
+      timeout: 10_000,
+    });
     const bottomNav = page.getByRole("navigation", { name: "Bottom navigation" });
     await expect(bottomNav).toContainText("AI Chat");
     await expect(bottomNav).toContainText("Crops");
@@ -51,7 +59,9 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
     await roleMenuBtn.click();
     await page.getByRole("menuitem", { name: "Buyer View" }).click();
 
-    await expect(page.getByRole("heading", { name: "Buyer Marketplace" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Buyer Marketplace" })).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(bottomNav).toContainText("Marketplace");
     await expect(bottomNav).toContainText("Saved");
     await expect(bottomNav.getByRole("button", { name: "Marketplace" })).toHaveAttribute(
@@ -66,12 +76,16 @@ test.describe("F15: Dual-Role Account Switching (Farmer <-> Buyer)", () => {
 
     // Persists Buyer role across page reload
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Buyer Marketplace" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Buyer Marketplace" })).toBeVisible({
+      timeout: 10_000,
+    });
 
     // 2 taps back to Farmer View
     await page.getByRole("button", { name: "Profile role menu" }).click();
     await page.getByRole("menuitem", { name: "Farmer View" }).click();
-    await expect(page.getByRole("heading", { name: "Farmer Dashboard" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Farmer Dashboard" })).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(bottomNav).toContainText("AI Chat");
 
     // Failed role switch surfaces an accessible error banner

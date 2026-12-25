@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   AiChatComposer,
   AiChatMessages,
@@ -10,6 +10,7 @@ import {
 } from "@/components/ai-chat-panel";
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
+import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
 import type { PublicUser } from "@/lib/auth/serialize";
 import type { ActiveRoleValue } from "@/lib/auth/validation";
 
@@ -20,6 +21,33 @@ function makeMessageId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function mapPersistedMessages(rows: PersistedChatMessage[]): ChatMessage[] {
+  return rows.map((row) => ({
+    id: row.id,
+    role: row.role,
+    content: row.content,
+    blocked: row.blocked,
+    requiresAgeConfirmation: row.requiresAgeConfirmation,
+    originalPrompt: row.originalPrompt ?? undefined,
+  }));
+}
+
+function upsertThread(
+  list: ChatThreadSummary[],
+  threadId: string,
+  title: string,
+): ChatThreadSummary[] {
+  const nowIso = new Date().toISOString();
+  const existing = list.find((item) => item.id === threadId);
+  const updated: ChatThreadSummary = {
+    id: threadId,
+    title: existing?.title || title,
+    createdAt: existing?.createdAt ?? nowIso,
+    updatedAt: nowIso,
+  };
+  return [updated, ...list.filter((item) => item.id !== threadId)];
+}
+
 function DashboardShellContent() {
   const router = useRouter();
   const { user, switchingRole, authError, clearAuthError, switchRole, signOut } = useAuth();
@@ -27,11 +55,60 @@ function DashboardShellContent() {
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
+  const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
 
   const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
   const bottomTabs = user.activeRole === "BUYER" ? BUYER_BOTTOM_TABS : FARMER_BOTTOM_TABS;
+
+  const loadThreadMessages = useCallback(
+    async (threadId: string) => {
+      try {
+        const res = await fetch(`/api/ai/threads?threadId=${encodeURIComponent(threadId)}`);
+        if (res.status === 401) {
+          router.push("/auth");
+          return;
+        }
+        const data = (await res.json()) as {
+          ok: boolean;
+          messages?: PersistedChatMessage[];
+        };
+        if (!res.ok || !data.ok || !data.messages) return;
+        setActiveThreadId(threadId);
+        setMessages(mapPersistedMessages(data.messages));
+      } catch {
+        // Ignore transient offline history load failures.
+      }
+    },
+    [router],
+  );
+
+  useEffect(() => {
+    if (user.activeRole !== "FARMER") return;
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/ai/threads");
+        if (res.status === 401) {
+          router.push("/auth");
+          return;
+        }
+        const data = (await res.json()) as { ok: boolean; threads?: ChatThreadSummary[] };
+        if (!active || !res.ok || !data.ok || !data.threads) return;
+        setThreads(data.threads);
+        if (data.threads[0]) {
+          await loadThreadMessages(data.threads[0].id);
+        }
+      } catch {
+        // Ignore transient offline history load failures.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user.activeRole, router, loadThreadMessages]);
 
   async function sendChatMessage(text: string, ageConfirmed18Plus: boolean) {
     setChatBusy(true);
@@ -39,7 +116,11 @@ function DashboardShellContent() {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, ageConfirmed18Plus }),
+        body: JSON.stringify({
+          message: text,
+          ageConfirmed18Plus,
+          ...(activeThreadId ? { threadId: activeThreadId } : {}),
+        }),
       });
       if (res.status === 401) {
         router.push("/auth");
@@ -57,6 +138,10 @@ function DashboardShellContent() {
           },
         ]);
         return;
+      }
+      if (data.threadId) {
+        setActiveThreadId(data.threadId);
+        setThreads((prev) => upsertThread(prev, data.threadId!, data.threadTitle ?? text));
       }
       setMessages((prev) => [
         ...prev,
@@ -103,6 +188,12 @@ function DashboardShellContent() {
     void sendChatMessage(originalPrompt, true);
   }
 
+  function handleNewChat() {
+    setActiveThreadId(null);
+    setMessages([]);
+    setPrompt("");
+  }
+
   async function handleSwitchRole(targetRole: ActiveRoleValue) {
     setRoleMenuOpen(false);
     await switchRole(targetRole);
@@ -115,6 +206,10 @@ function DashboardShellContent() {
         mobileOpen={mobileOpen}
         desktopCollapsed={desktopCollapsed}
         switchingRole={switchingRole}
+        threads={threads}
+        activeThreadId={activeThreadId}
+        onNewChat={handleNewChat}
+        onSelectThread={(threadId) => void loadThreadMessages(threadId)}
         onCloseMobile={() => setMobileOpen(false)}
         onToggleDesktop={() => setDesktopCollapsed((prev) => !prev)}
         onSwitchRole={(role) => void handleSwitchRole(role)}

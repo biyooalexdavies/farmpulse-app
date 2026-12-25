@@ -1,8 +1,14 @@
 import { GoogleGenAI } from "@google/genai";
 import { FALLBACK_GEMINI_MODEL, getGeminiConfig, type GeminiModelTier } from "@/lib/ai/config";
 
+export interface GeminiHistoryTurn {
+  role: "user" | "model";
+  text: string;
+}
+
 export interface GeminiTextRequest {
   input: string;
+  history?: readonly GeminiHistoryTurn[];
   tier?: GeminiModelTier;
   systemInstruction?: string;
   maxOutputTokens?: number;
@@ -62,12 +68,23 @@ export async function generateGeminiText(request: GeminiTextRequest): Promise<Ge
   let lastError = "Gemini request failed.";
   let lastStatus: 429 | 502 | 503 | 504 = 502;
 
+  const contents =
+    request.history && request.history.length > 0
+      ? [
+          ...request.history.map((turn) => ({
+            role: turn.role,
+            parts: [{ text: turn.text }],
+          })),
+          { role: "user" as const, parts: [{ text: trimmedInput }] },
+        ]
+      : trimmedInput;
+
   for (const model of models) {
     const startedAt = Date.now();
     try {
       const response = await client.models.generateContent({
         model,
-        contents: trimmedInput,
+        contents,
         config: {
           ...(request.systemInstruction ? { systemInstruction: request.systemInstruction } : {}),
           ...(request.maxOutputTokens !== undefined

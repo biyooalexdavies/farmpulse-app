@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ChatThreadSummary } from "@/lib/ai/chat-history";
 import type { PublicUser } from "@/lib/auth/serialize";
 import type { ActiveRoleValue } from "@/lib/auth/validation";
 
@@ -9,6 +10,10 @@ interface DashboardSidebarProps {
   mobileOpen: boolean;
   desktopCollapsed: boolean;
   switchingRole: boolean;
+  threads: ChatThreadSummary[];
+  activeThreadId: string | null;
+  onNewChat: () => void;
+  onSelectThread: (threadId: string) => void;
   onCloseMobile: () => void;
   onToggleDesktop: () => void;
   onSwitchRole: (role: ActiveRoleValue) => void;
@@ -29,20 +34,18 @@ function SidebarBody({
   user,
   switchingRole,
   showMobileClose,
+  threads,
+  activeThreadId,
+  onNewChat,
+  onSelectThread,
   onNavigate,
   onCloseMobile,
   onToggleDesktop,
   onSwitchRole,
   onSignOut,
-}: {
-  user: PublicUser;
-  switchingRole: boolean;
+}: Omit<DashboardSidebarProps, "mobileOpen" | "desktopCollapsed"> & {
   showMobileClose: boolean;
   onNavigate: () => void;
-  onCloseMobile: () => void;
-  onToggleDesktop: () => void;
-  onSwitchRole: (role: ActiveRoleValue) => void;
-  onSignOut: () => void;
 }) {
   const navItems = user.activeRole === "BUYER" ? BUYER_NAV : FARMER_NAV;
   const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
@@ -50,7 +53,7 @@ function SidebarBody({
 
   return (
     <div className="flex h-full flex-col justify-between bg-fp-bg p-4">
-      <div>
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-2 border-b border-fp-border pb-3">
           <Link
             href="/"
@@ -143,6 +146,55 @@ function SidebarBody({
             </Link>
           ))}
         </nav>
+
+        {user.activeRole === "FARMER" ? (
+          <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-fp-border pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                onNewChat();
+                onNavigate();
+              }}
+              className="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-fp-green px-3 text-sm font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover"
+            >
+              + New Chat
+            </button>
+
+            <p className="mt-3 px-1 text-xs font-semibold tracking-wide text-fp-text-muted uppercase">
+              Chat History
+            </p>
+            <div
+              aria-label="Chat history"
+              className="mt-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+            >
+              {threads.length === 0 ? (
+                <p className="px-1 text-xs text-fp-text-muted">No saved chats yet.</p>
+              ) : (
+                threads.map((thread) => {
+                  const isActive = thread.id === activeThreadId;
+                  return (
+                    <button
+                      key={thread.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectThread(thread.id);
+                        onNavigate();
+                      }}
+                      className={`min-h-12 w-full cursor-pointer truncate rounded-lg px-3 text-left text-sm transition-colors ${
+                        isActive
+                          ? "bg-fp-green-soft font-semibold text-fp-green"
+                          : "text-fp-text hover:bg-fp-surface"
+                      }`}
+                      title={thread.title}
+                    >
+                      {thread.title}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <div className="border-t border-fp-border pt-3">
@@ -163,11 +215,28 @@ export function DashboardSidebar({
   mobileOpen,
   desktopCollapsed,
   switchingRole,
+  threads,
+  activeThreadId,
+  onNewChat,
+  onSelectThread,
   onCloseMobile,
   onToggleDesktop,
   onSwitchRole,
   onSignOut,
 }: DashboardSidebarProps) {
+  const sharedProps = {
+    user,
+    switchingRole,
+    threads,
+    activeThreadId,
+    onNewChat,
+    onSelectThread,
+    onCloseMobile,
+    onToggleDesktop,
+    onSwitchRole,
+    onSignOut,
+  };
+
   return (
     <>
       {!desktopCollapsed ? (
@@ -175,16 +244,7 @@ export function DashboardSidebar({
           aria-label="Left sidebar"
           className="hidden w-64 shrink-0 border-r border-fp-border bg-fp-bg md:block"
         >
-          <SidebarBody
-            user={user}
-            switchingRole={switchingRole}
-            showMobileClose={false}
-            onNavigate={() => {}}
-            onCloseMobile={onCloseMobile}
-            onToggleDesktop={onToggleDesktop}
-            onSwitchRole={onSwitchRole}
-            onSignOut={onSignOut}
-          />
+          <SidebarBody {...sharedProps} showMobileClose={false} onNavigate={() => {}} />
         </aside>
       ) : null}
 
@@ -195,16 +255,7 @@ export function DashboardSidebar({
             aria-label="Mobile left sidebar"
             className="h-full w-72 max-w-[85vw] border-r border-fp-border bg-fp-bg shadow-lg"
           >
-            <SidebarBody
-              user={user}
-              switchingRole={switchingRole}
-              showMobileClose={true}
-              onNavigate={onCloseMobile}
-              onCloseMobile={onCloseMobile}
-              onToggleDesktop={onToggleDesktop}
-              onSwitchRole={onSwitchRole}
-              onSignOut={onSignOut}
-            />
+            <SidebarBody {...sharedProps} showMobileClose={true} onNavigate={onCloseMobile} />
           </aside>
           <button
             type="button"

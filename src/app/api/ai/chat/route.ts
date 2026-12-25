@@ -9,11 +9,14 @@ import {
   evaluateAiSafety,
   extractAiReplyAndMetadata,
   generateGeminiText,
+  getRecentHistoryTurns,
   inferNigeriaAgroZone,
   isGeminiConfigured,
   normalizeFarmerExpertise,
   parseAiChatInput,
   persistAiProfileMetadata,
+  persistChatExchange,
+  verifyThreadOwnership,
   type AiChatInput,
   type AiClassification,
   type UserAiMemorySnapshot,
@@ -60,34 +63,67 @@ function buildRoutingPayload(classification: AiClassification, selectedTier: "fl
   };
 }
 
-function checkClassifiedSafety(
+async function persistSafetyResponse(
+  userId: string,
+  input: AiChatInput,
+  opts: {
+    reply: string;
+    blocked?: boolean;
+    requiresAgeConfirmation?: boolean;
+    safetyReason?: string;
+    classification?: AiClassification;
+  },
+): Promise<NextResponse> {
+  const saved = await persistChatExchange({
+    userId,
+    threadId: input.threadId,
+    userMessage: input.message,
+    assistantReply: opts.reply,
+    classification: opts.classification,
+    selectedTier: opts.classification ? "flash" : undefined,
+    blocked: opts.blocked,
+    requiresAgeConfirmation: opts.requiresAgeConfirmation,
+    originalPrompt: opts.requiresAgeConfirmation ? input.message : undefined,
+    safetyReason: opts.safetyReason,
+  });
+
+  return NextResponse.json({
+    ok: true,
+    threadId: saved.threadId,
+    threadTitle: saved.threadTitle,
+    reply: opts.reply,
+    ...(opts.blocked ? { blocked: true, reason: opts.safetyReason } : {}),
+    ...(opts.requiresAgeConfirmation ? { requiresAgeConfirmation: true } : {}),
+    ...(opts.classification ? { routing: buildRoutingPayload(opts.classification, "flash") } : {}),
+  });
+}
+
+async function checkClassifiedSafety(
+  userId: string,
+  input: AiChatInput,
   classification: AiClassification,
-  ageConfirmed18Plus: boolean,
-): NextResponse | null {
+): Promise<NextResponse | null> {
   if (classification.safetyFlag === "medical_emergency") {
-    return NextResponse.json({
-      ok: true,
-      blocked: true,
-      reason: "medical_emergency",
+    return persistSafetyResponse(userId, input, {
       reply: MEDICAL_EMERGENCY_REPLY,
-      routing: buildRoutingPayload(classification, "flash"),
+      blocked: true,
+      safetyReason: "medical_emergency",
+      classification,
     });
   }
   if (classification.safetyFlag === "banned_chemical") {
-    return NextResponse.json({
-      ok: true,
-      blocked: true,
-      reason: "banned_chemical",
+    return persistSafetyResponse(userId, input, {
       reply: BANNED_CHEMICAL_REPLY,
-      routing: buildRoutingPayload(classification, "flash"),
+      blocked: true,
+      safetyReason: "banned_chemical",
+      classification,
     });
   }
-  if (classification.safetyFlag === "agrochemical_18plus" && !ageConfirmed18Plus) {
-    return NextResponse.json({
-      ok: true,
-      requiresAgeConfirmation: true,
+  if (classification.safetyFlag === "agrochemical_18plus" && !input.ageConfirmed18Plus) {
+    return persistSafetyResponse(userId, input, {
       reply: AGE_GATE_PROMPT,
-      routing: buildRoutingPayload(classification, "flash"),
+      requiresAgeConfirmation: true,
+      classification,
     });
   }
   return null;
@@ -112,19 +148,20 @@ async function handleClassifiedTurn(
     cropName: promptContext.cropName,
   });
 
-  const classifiedBlock = checkClassifiedSafety(classification, input.ageConfirmed18Plus);
+  const classifiedBlock = await checkClassifiedSafety(user.id, input, classification);
   if (classifiedBlock) return classifiedBlock;
 
   const safetyNotice =
     initialSafetyNotice ??
     (classification.safetyFlag === "agrochemical_18plus" ? AGROCHEMICAL_SAFETY_NOTICE : undefined);
   const selectedTier = input.tier === "auto" ? classification.recommendedTier : input.tier;
-  const systemInstruction = buildAgronomySystemInstruction(promptContext);
+  const history = input.threadId ? await getRecentHistoryTurns(user.id, input.threadId) : [];
 
   const result = await generateGeminiText({
     input: input.message,
+    history,
     tier: selectedTier,
-    systemInstruction,
+    systemInstruction: buildAgronomySystemInstruction(promptContext),
     maxOutputTokens: 640,
     store: false,
   });
@@ -147,10 +184,24 @@ async function handleClassifiedTurn(
   }
 
   const { visibleText, metadata } = extractAiReplyAndMetadata(result.text);
-  await persistAiProfileMetadata(user, metadata);
   const reply = safetyNotice ? `${visibleText}\n\n${safetyNotice}` : visibleText;
+  const [saved] = await Promise.all([
+    persistChatExchange({
+      userId: user.id,
+      threadId: input.threadId,
+      userMessage: input.message,
+      assistantReply: reply,
+      model: result.model,
+      classification,
+      selectedTier,
+    }),
+    persistAiProfileMetadata(user, metadata),
+  ]);
+
   return NextResponse.json({
     ok: true,
+    threadId: saved.threadId,
+    threadTitle: saved.threadTitle,
     reply,
     model: result.model,
     routing: buildRoutingPayload(classification, selectedTier),
@@ -198,15 +249,31 @@ export async function POST(request: Request): Promise<NextResponse> {
     return finalize(NextResponse.json({ ok: false, error: parsed.error }, { status: 400 }));
   }
 
+  if (parsed.data.threadId) {
+    const owned = await verifyThreadOwnership(auth.user.id, parsed.data.threadId);
+    if (!owned) {
+      return finalize(
+        NextResponse.json({ ok: false, error: "Conversation not found." }, { status: 404 }),
+      );
+    }
+  }
+
   const safety = evaluateAiSafety(parsed.data.message, parsed.data.ageConfirmed18Plus);
   let response: NextResponse;
   if (safety.action === "block") {
     response = finalize(
-      NextResponse.json({ ok: true, blocked: true, reason: safety.reason, reply: safety.reply }),
+      await persistSafetyResponse(auth.user.id, parsed.data, {
+        reply: safety.reply,
+        blocked: true,
+        safetyReason: safety.reason,
+      }),
     );
   } else if (safety.action === "require_age_gate") {
     response = finalize(
-      NextResponse.json({ ok: true, requiresAgeConfirmation: true, reply: safety.reply }),
+      await persistSafetyResponse(auth.user.id, parsed.data, {
+        reply: safety.reply,
+        requiresAgeConfirmation: true,
+      }),
     );
   } else {
     response = finalize(await handleClassifiedTurn(parsed.data, auth.user, safety.safetyNotice));

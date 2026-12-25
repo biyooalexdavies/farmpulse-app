@@ -13,6 +13,7 @@ const aiChatRequestSchema = z.object({
     .trim()
     .min(1, { error: "Enter a message for FarmPulse AI." })
     .max(2000, { error: "Keep your message under 2,000 characters." }),
+  threadId: z.string().trim().min(1).max(64).optional(),
   tier: z.enum(["auto", "flash", "long"]).optional().default("auto"),
   ageConfirmed18Plus: z.boolean().optional().default(false),
   plotContext: plotContextSchema.optional(),

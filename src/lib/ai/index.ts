@@ -13,9 +13,22 @@ export {
 export {
   generateGeminiText,
   getOrCreateGeminiClient,
+  type GeminiHistoryTurn,
   type GeminiTextRequest,
   type GeminiTextResult,
 } from "@/lib/ai/client";
+export {
+  deriveThreadTitle,
+  getRecentHistoryTurns,
+  getUserThreadMessages,
+  listUserThreads,
+  persistChatExchange,
+  verifyThreadOwnership,
+  type ChatThreadSummary,
+  type PersistExchangeInput,
+  type PersistExchangeResult,
+  type PersistedChatMessage,
+} from "@/lib/ai/chat-history";
 export {
   CLASSIFIER_SYSTEM_INSTRUCTION,
   classifyAiRequest,

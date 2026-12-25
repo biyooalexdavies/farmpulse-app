@@ -2,6 +2,10 @@ import { expect, test } from "@playwright/test";
 
 const PUBLIC_ROUTES = ["/", "/auth"] as const;
 
+function makeTestIp(): string {
+  return `10.21.${Math.floor(1 + Math.random() * 250)}.${Math.floor(1 + Math.random() * 250)}`;
+}
+
 function makeTestPhone(): string {
   const suffix = String(Math.floor(1000000 + Math.random() * 8999999));
   return `+234800${suffix}`;
@@ -32,7 +36,18 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
 
   test("authenticated dashboard has collapsible mobile sidebar, empty main area, and bottom chat input", async ({
     page,
+    context,
   }) => {
+    test.setTimeout(45_000);
+    await context.setExtraHTTPHeaders({ "X-Forwarded-For": makeTestIp() });
+    await page.route("**/api/ai/threads*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, threads: [] }),
+      }),
+    );
+
     const phone = makeTestPhone();
     await page.goto("/auth");
     await page.getByRole("button", { name: "Sign Up" }).click();
@@ -45,12 +60,18 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     await page.getByRole("button", { name: "Verify & Continue" }).click();
     await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
 
+    const nameInput = page.getByLabel("Your name");
+    const stateInput = page.getByLabel("State");
+    const lgaInput = page.getByLabel("Local Government Area (LGA)");
     const continueBtn = page.getByRole("button", { name: "Continue to FarmPulse" });
     await expect(async () => {
-      await page.getByLabel("Your name").fill("Musa Test");
-      await page.getByLabel("State").fill("Kaduna");
-      await page.getByLabel("Local Government Area (LGA)").fill("Zaria");
-      await expect(continueBtn).toBeEnabled();
+      await nameInput.fill("");
+      await nameInput.fill("Musa Test");
+      await stateInput.fill("");
+      await stateInput.fill("Kaduna");
+      await lgaInput.fill("");
+      await lgaInput.fill("Zaria");
+      await expect(continueBtn).toBeEnabled({ timeout: 2_000 });
     }).toPass();
     await continueBtn.click();
     await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });

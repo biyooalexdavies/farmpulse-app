@@ -12,6 +12,11 @@ enum UserRole {
   BUYER
 }
 
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+}
+
 model HealthCheck {
   id        String   @id @default(cuid())
   label     String
@@ -35,6 +40,7 @@ model User {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   sessions           Session[]
+  chatThreads        ChatThread[]
 }
 
 model OtpChallenge {
@@ -72,4 +78,36 @@ model RateLimitBucket {
   updatedAt   DateTime @updatedAt
 
   @@index([expiresAt])
+}
+
+model ChatThread {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  messages  ChatMessage[]
+
+  @@index([userId, updatedAt])
+}
+
+model ChatMessage {
+  id                      String          @id @default(cuid())
+  threadId                String
+  thread                  ChatThread      @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  role                    ChatMessageRole
+  content                 String
+  model                   String?
+  classifierModel         String?
+  complexity              String?
+  category                String?
+  selectedTier            String?
+  blocked                 Boolean         @default(false)
+  requiresAgeConfirmation Boolean         @default(false)
+  originalPrompt          String?
+  safetyReason            String?
+  createdAt               DateTime        @default(now())
+
+  @@index([threadId, createdAt])
 }
