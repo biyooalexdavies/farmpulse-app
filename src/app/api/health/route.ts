@@ -1,35 +1,67 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  applyRateLimitHeaders,
+  assertSameOrigin,
+  enforceIpRateLimit,
+  withNoStore,
+  type RateLimitPolicy,
+} from "@/lib/auth/security";
+import { getAuthenticatedContext } from "@/lib/auth/session";
 import { getPrismaClient } from "@/lib/prisma";
 
-interface HealthWriteBody {
-  label?: unknown;
+const HEALTH_READ_LIMIT: RateLimitPolicy = {
+  scope: "health-read",
+  maxRequests: 60,
+  windowMs: 15 * 60 * 1000,
+};
+
+const HEALTH_WRITE_LIMIT: RateLimitPolicy = {
+  scope: "health-write",
+  maxRequests: 10,
+  windowMs: 15 * 60 * 1000,
+};
+
+const healthWriteSchema = z
+  .object({
+    label: z
+      .string({ error: "Field 'label' must be a string." })
+      .trim()
+      .min(1, { error: "Field 'label' must be between 1 and 120 characters." })
+      .max(120, { error: "Field 'label' must be between 1 and 120 characters." })
+      .optional(),
+  })
+  .optional();
+
+function parseHealthWrite(
+  body: unknown,
+): { ok: true; label: string } | { ok: false; error: string } {
+  const parsed = healthWriteSchema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Request body must be a JSON object.",
+    };
+  }
+  return { ok: true, label: parsed.data?.label ?? "manual-check" };
 }
 
-function parseLabel(body: unknown): { ok: true; label: string } | { ok: false; error: string } {
-  if (body === null || body === undefined) {
-    return { ok: true, label: "manual-check" };
+export async function GET(request: Request): Promise<NextResponse> {
+  let limit: Awaited<ReturnType<typeof enforceIpRateLimit>>;
+  try {
+    limit = await enforceIpRateLimit(request, HEALTH_READ_LIMIT);
+  } catch {
+    return withNoStore(
+      NextResponse.json(
+        { ok: false, database: "unavailable", error: "Database connection check failed." },
+        { status: 503 },
+      ),
+    );
   }
-  if (typeof body !== "object") {
-    return { ok: false, error: "Request body must be a JSON object." };
-  }
+  if (!limit.allowed) return limit.response;
 
-  const rawLabel = (body as HealthWriteBody).label;
-  if (rawLabel === undefined) {
-    return { ok: true, label: "manual-check" };
-  }
-  if (typeof rawLabel !== "string") {
-    return { ok: false, error: "Field 'label' must be a string." };
-  }
+  const finalize = (res: NextResponse) => applyRateLimitHeaders(withNoStore(res), limit.meta);
 
-  const trimmed = rawLabel.trim();
-  if (trimmed.length === 0 || trimmed.length > 120) {
-    return { ok: false, error: "Field 'label' must be between 1 and 120 characters." };
-  }
-
-  return { ok: true, label: trimmed };
-}
-
-export async function GET(): Promise<NextResponse> {
   try {
     const prisma = getPrismaClient();
     const [count, latest] = await Promise.all([
@@ -37,34 +69,74 @@ export async function GET(): Promise<NextResponse> {
       prisma.healthCheck.findFirst({ orderBy: { createdAt: "desc" } }),
     ]);
 
-    return NextResponse.json({
-      ok: true,
-      database: "connected",
-      count,
-      latest,
-    });
+    return finalize(
+      NextResponse.json({
+        ok: true,
+        database: "connected",
+        count,
+        latest,
+      }),
+    );
   } catch {
-    return NextResponse.json(
-      { ok: false, database: "unavailable", error: "Database connection check failed." },
-      { status: 503 },
+    return finalize(
+      NextResponse.json(
+        { ok: false, database: "unavailable", error: "Database connection check failed." },
+        { status: 503 },
+      ),
     );
   }
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
+  const originError = assertSameOrigin(request);
+  if (originError) return originError;
+
+  let limit: Awaited<ReturnType<typeof enforceIpRateLimit>>;
+  try {
+    limit = await enforceIpRateLimit(request, HEALTH_WRITE_LIMIT);
+  } catch {
+    return withNoStore(
+      NextResponse.json(
+        { ok: false, database: "unavailable", error: "Database write check failed." },
+        { status: 503 },
+      ),
+    );
+  }
+  if (!limit.allowed) return limit.response;
+
+  const finalize = (res: NextResponse) => applyRateLimitHeaders(withNoStore(res), limit.meta);
+
+  if (process.env.NODE_ENV === "production") {
+    return finalize(
+      NextResponse.json(
+        { ok: false, error: "Health write endpoint is disabled in production." },
+        { status: 403 },
+      ),
+    );
+  }
+
+  const auth = await getAuthenticatedContext();
+  if (!auth) {
+    return finalize(
+      NextResponse.json({ ok: false, error: "Please log in first." }, { status: 401 }),
+    );
+  }
+
   let body: unknown = undefined;
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
     try {
       body = (await request.json()) as unknown;
     } catch {
-      return NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 });
+      return finalize(
+        NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 }),
+      );
     }
   }
 
-  const parsed = parseLabel(body);
+  const parsed = parseHealthWrite(body);
   if (!parsed.ok) {
-    return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
+    return finalize(NextResponse.json({ ok: false, error: parsed.error }, { status: 400 }));
   }
 
   try {
@@ -73,11 +145,15 @@ export async function POST(request: Request): Promise<NextResponse> {
       data: { label: parsed.label },
     });
 
-    return NextResponse.json({ ok: true, database: "connected", record }, { status: 201 });
+    return finalize(
+      NextResponse.json({ ok: true, database: "connected", record }, { status: 201 }),
+    );
   } catch {
-    return NextResponse.json(
-      { ok: false, database: "unavailable", error: "Database write check failed." },
-      { status: 503 },
+    return finalize(
+      NextResponse.json(
+        { ok: false, database: "unavailable", error: "Database write check failed." },
+        { status: 503 },
+      ),
     );
   }
 }

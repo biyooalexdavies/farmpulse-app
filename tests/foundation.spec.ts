@@ -48,4 +48,32 @@ test.describe("Foundation smoke checks", () => {
     expect(desktop.bodySpacing).toBeLessThan(-0.35);
     expect(desktop.h1Spacing).toBeLessThan(-0.35);
   });
+
+  test("/api/health enforces rate limits, no-store, origin, and auth on POST", async ({
+    request,
+  }) => {
+    const testIp = `10.27.${Math.floor(1 + Math.random() * 250)}.${Math.floor(1 + Math.random() * 250)}`;
+
+    const getRes = await request.get("/api/health", {
+      headers: { "X-Forwarded-For": testIp },
+    });
+    expect(getRes.status()).toBe(200);
+    expect(getRes.headers()["x-ratelimit-limit"]).toBe("60");
+    expect(getRes.headers()["cache-control"]).toContain("no-store");
+
+    const csrfRes = await request.post("/api/health", {
+      headers: { Origin: "https://evil.example", "X-Forwarded-For": testIp },
+      data: { label: "blocked" },
+    });
+    expect(csrfRes.status()).toBe(403);
+    expect(csrfRes.headers()["cache-control"]).toContain("no-store");
+
+    const unauthPost = await request.post("/api/health", {
+      headers: { "X-Forwarded-For": testIp },
+      data: { label: "unauthorized" },
+    });
+    expect(unauthPost.status()).toBe(401);
+    expect(unauthPost.headers()["x-ratelimit-limit"]).toBe("10");
+    expect(unauthPost.headers()["cache-control"]).toContain("no-store");
+  });
 });
