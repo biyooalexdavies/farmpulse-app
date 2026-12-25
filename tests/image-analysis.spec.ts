@@ -80,6 +80,79 @@ test.describe("Crop image upload & analysis (PNG/WEBP/JPG, <=2MB, <=2000px)", ()
     expect(wideRes.status()).toBe(400);
   });
 
+  test("stores uploaded images in Postgres, serves to owner, and blocks other users (404)", async ({
+    browser,
+    request,
+  }) => {
+    const unauthImg = await request.get("/api/ai/images/nonexistent-id");
+    expect(unauthImg.status()).toBe(401);
+    expect(unauthImg.headers()["cache-control"]).toContain("no-store");
+
+    const ip1 = makeTestIp();
+    const ip2 = makeTestIp();
+    const ctx1 = await browser.newContext();
+    const ctx2 = await browser.newContext();
+
+    try {
+      await signInApi(ctx1.request, ip1);
+      await signInApi(ctx2.request, ip2);
+
+      // Uses a deterministic safety response so the DB BYTEA persistence test runs with zero LLM flakiness.
+      const uploadRes = await ctx1.request.post("/api/ai/chat", {
+        headers: { "X-Forwarded-For": ip1 },
+        data: {
+          message: "Can I spray fungicide on this leaf?",
+          image: {
+            mimeType: "image/png",
+            dataBase64: VALID_PNG_BASE64,
+            width: 1,
+            height: 1,
+            originalName: "leaf.png",
+          },
+        },
+      });
+      expect(uploadRes.status()).toBe(200);
+      const uploaded = (await uploadRes.json()) as {
+        ok: boolean;
+        threadId?: string;
+        imageUrl?: string;
+      };
+      expect(uploaded.ok).toBe(true);
+      expect(uploaded.imageUrl).toMatch(/^\/api\/ai\/images\//);
+
+      // Owner can download exact stored PNG bytes with nosniff header.
+      const ownerImgRes = await ctx1.request.get(uploaded.imageUrl!, {
+        headers: { "X-Forwarded-For": ip1 },
+      });
+      expect(ownerImgRes.status()).toBe(200);
+      expect(ownerImgRes.headers()["content-type"]).toBe("image/png");
+      expect(ownerImgRes.headers()["x-content-type-options"]).toBe("nosniff");
+      const receivedBytes = await ownerImgRes.body();
+      expect(receivedBytes.equals(Buffer.from(VALID_PNG_BASE64, "base64"))).toBe(true);
+
+      // Thread history includes imageUrl without embedding raw base64 blobs.
+      const threadRes = await ctx1.request.get(
+        `/api/ai/threads?threadId=${encodeURIComponent(uploaded.threadId!)}`,
+        { headers: { "X-Forwarded-For": ip1 } },
+      );
+      expect(threadRes.status()).toBe(200);
+      const threadJson = (await threadRes.json()) as {
+        ok: boolean;
+        messages?: Array<{ role: string; imageUrl?: string | null }>;
+      };
+      expect(threadJson.messages?.[0]?.imageUrl).toBe(uploaded.imageUrl);
+
+      // Another user cannot fetch someone else's stored image.
+      const intruderImgRes = await ctx2.request.get(uploaded.imageUrl!, {
+        headers: { "X-Forwarded-For": ip2 },
+      });
+      expect(intruderImgRes.status()).toBe(404);
+    } finally {
+      await ctx1.close();
+      await ctx2.close();
+    }
+  });
+
   test("browser shrinks a 2600px PNG to <=2000px and <=2MB before uploading", async ({
     page,
     context,

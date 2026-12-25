@@ -1,5 +1,7 @@
+import crypto from "node:crypto";
 import type { AiClassification } from "@/lib/ai/classifier";
 import type { GeminiHistoryTurn } from "@/lib/ai/client";
+import type { AiChatImageInput } from "@/lib/ai/validation";
 import { getPrismaClient } from "@/lib/prisma";
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
@@ -17,6 +19,7 @@ export interface PersistedChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  imageUrl: string | null;
   model: string | null;
   blocked: boolean;
   requiresAgeConfirmation: boolean;
@@ -30,6 +33,7 @@ export interface PersistExchangeInput {
   threadId?: string;
   userMessage: string;
   assistantReply: string;
+  uploadedImage?: AiChatImageInput;
   model?: string;
   classification?: AiClassification;
   selectedTier?: "flash" | "long";
@@ -44,6 +48,7 @@ export interface PersistExchangeResult {
   threadTitle: string;
   userMessageId: string;
   assistantMessageId: string;
+  imageUrl?: string;
 }
 
 export function deriveThreadTitle(message: string): string {
@@ -87,6 +92,10 @@ export async function getUserThreadMessages(
     where: { threadId: thread.id },
     orderBy: { createdAt: "asc" },
     take: limit,
+    include: {
+      // Only select the image ID here so raw BYTEA blobs are never loaded into JSON responses.
+      image: { select: { id: true } },
+    },
   });
 
   return {
@@ -100,6 +109,7 @@ export async function getUserThreadMessages(
       id: row.id,
       role: row.role === "USER" ? "user" : "assistant",
       content: row.content,
+      imageUrl: row.image ? `/api/ai/images/${row.image.id}` : null,
       model: row.model,
       blocked: row.blocked,
       requiresAgeConfirmation: row.requiresAgeConfirmation,
@@ -151,6 +161,12 @@ export async function persistChatExchange(
   const prisma = getPrismaClient();
   const now = new Date();
   const assistantTime = new Date(now.getTime() + 1);
+  const imageBuffer = input.uploadedImage
+    ? Buffer.from(input.uploadedImage.dataBase64, "base64")
+    : null;
+  const imageHash = imageBuffer
+    ? crypto.createHash("sha256").update(imageBuffer).digest("hex")
+    : null;
 
   return prisma.$transaction(async (tx) => {
     let threadId = input.threadId;
@@ -193,6 +209,27 @@ export async function persistChatExchange(
       select: { id: true },
     });
 
+    let imageUrl: string | undefined;
+    if (input.uploadedImage && imageBuffer && imageHash) {
+      // Stored directly in Postgres while storageProvider = DATABASE (R2 migration ready via objectKey).
+      const savedImage = await tx.uploadedImage.create({
+        data: {
+          userId: input.userId,
+          chatMessageId: userMsg.id,
+          storageProvider: "DATABASE",
+          mimeType: input.uploadedImage.mimeType,
+          sizeBytes: imageBuffer.byteLength,
+          width: input.uploadedImage.width,
+          height: input.uploadedImage.height,
+          originalName: input.uploadedImage.originalName ?? null,
+          sha256: imageHash,
+          data: new Uint8Array(imageBuffer),
+        },
+        select: { id: true },
+      });
+      imageUrl = `/api/ai/images/${savedImage.id}`;
+    }
+
     const assistantMsg = await tx.chatMessage.create({
       data: {
         threadId,
@@ -217,6 +254,7 @@ export async function persistChatExchange(
       threadTitle,
       userMessageId: userMsg.id,
       assistantMessageId: assistantMsg.id,
+      ...(imageUrl ? { imageUrl } : {}),
     };
   }, TX_OPTIONS);
 }

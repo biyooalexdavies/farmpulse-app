@@ -17,6 +17,11 @@ enum ChatMessageRole {
   ASSISTANT
 }
 
+enum ImageStorageProvider {
+  DATABASE
+  R2
+}
+
 model HealthCheck {
   id        String   @id @default(cuid())
   label     String
@@ -41,6 +46,7 @@ model User {
   updatedAt          DateTime  @updatedAt
   sessions           Session[]
   chatThreads        ChatThread[]
+  uploadedImages     UploadedImage[]
 }
 
 model OtpChallenge {
@@ -107,7 +113,28 @@ model ChatMessage {
   requiresAgeConfirmation Boolean         @default(false)
   originalPrompt          String?
   safetyReason            String?
+  image                   UploadedImage?
   createdAt               DateTime        @default(now())
 
   @@index([threadId, createdAt])
+}
+
+model UploadedImage {
+  id              String               @id @default(cuid())
+  userId          String
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chatMessageId   String?              @unique
+  chatMessage     ChatMessage?         @relation(fields: [chatMessageId], references: [id], onDelete: Cascade)
+  storageProvider ImageStorageProvider @default(DATABASE)
+  objectKey       String?
+  mimeType        String
+  sizeBytes       Int
+  width           Int
+  height          Int
+  originalName    String?
+  sha256          String
+  data            Bytes?
+  createdAt       DateTime             @default(now())
+
+  @@index([userId, createdAt])
 }

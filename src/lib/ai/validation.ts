@@ -30,6 +30,7 @@ const chatImageSchema = z.object({
     .min(1)
     .max(MAX_IMAGE_WIDTH_PX, { error: "Image width must be 2000px or smaller." }),
   height: z.number().int().min(1).max(8000),
+  originalName: z.string().trim().min(1).max(120).optional(),
 });
 
 const aiChatRequestSchema = z

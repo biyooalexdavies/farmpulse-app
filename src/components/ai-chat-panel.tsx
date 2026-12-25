@@ -18,6 +18,7 @@ export interface AiChatApiResponse {
   ok: boolean;
   threadId?: string;
   threadTitle?: string;
+  imageUrl?: string;
   reply?: string;
   error?: string;
   blocked?: boolean;

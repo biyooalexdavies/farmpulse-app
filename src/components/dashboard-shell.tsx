@@ -27,6 +27,7 @@ function mapPersistedMessages(rows: PersistedChatMessage[]): ChatMessage[] {
     id: row.id,
     role: row.role,
     content: row.content,
+    imagePreviewUrl: row.imageUrl ?? undefined,
     blocked: row.blocked,
     requiresAgeConfirmation: row.requiresAgeConfirmation,
     originalPrompt: row.originalPrompt ?? undefined,
@@ -151,6 +152,7 @@ function DashboardShellContent() {
                   dataBase64: image.dataBase64,
                   width: image.width,
                   height: image.height,
+                  originalName: image.originalName.slice(0, 120),
                 },
               }
             : {}),
