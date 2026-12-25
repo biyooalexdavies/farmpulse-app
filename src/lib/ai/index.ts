@@ -21,6 +21,13 @@ export {
   type FarmerExpertise,
 } from "@/lib/ai/prompts";
 export {
+  computeAiMemoryUpdate,
+  mergeNotedConcerns,
+  normalizeFarmerExpertise,
+  persistAiProfileMetadata,
+  type UserAiMemorySnapshot,
+} from "@/lib/ai/memory";
+export {
   AGE_GATE_PROMPT,
   AGROCHEMICAL_SAFETY_NOTICE,
   BANNED_CHEMICAL_REPLY,

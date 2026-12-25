@@ -30,6 +30,8 @@ model User {
   activeRole         UserRole  @default(FARMER)
   lowDataMode        Boolean   @default(false)
   onboardingComplete Boolean   @default(false)
+  farmerExpertise    String    @default("unknown")
+  notedConcerns      String[]  @default([])
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   sessions           Session[]

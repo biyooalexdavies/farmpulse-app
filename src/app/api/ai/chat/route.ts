@@ -6,8 +6,11 @@ import {
   generateGeminiText,
   inferNigeriaAgroZone,
   isGeminiConfigured,
+  normalizeFarmerExpertise,
   parseAiChatInput,
+  persistAiProfileMetadata,
   type AiChatInput,
+  type UserAiMemorySnapshot,
 } from "@/lib/ai";
 import {
   applyRateLimitHeaders,
@@ -24,10 +27,7 @@ const AI_CHAT_RATE_LIMIT: RateLimitPolicy = {
   windowMs: 15 * 60 * 1000,
 };
 
-function buildPromptContext(
-  input: AiChatInput,
-  user: { state: string | null; lga: string | null },
-) {
+function buildPromptContext(input: AiChatInput, user: UserAiMemorySnapshot) {
   const state = input.plotContext?.state ?? user.state ?? undefined;
   const lga = input.plotContext?.lga ?? user.lga ?? undefined;
   return {
@@ -38,12 +38,14 @@ function buildPromptContext(
     state,
     lga,
     agroZone: inferNigeriaAgroZone(state),
+    expertise: normalizeFarmerExpertise(user.farmerExpertise),
+    notedConcerns: user.notedConcerns,
   };
 }
 
 async function handleGeminiTurn(
   input: AiChatInput,
-  user: { state: string | null; lga: string | null },
+  user: UserAiMemorySnapshot,
   safetyNotice?: string,
 ): Promise<NextResponse> {
   if (!isGeminiConfigured()) {
@@ -78,6 +80,7 @@ async function handleGeminiTurn(
   }
 
   const { visibleText, metadata } = extractAiReplyAndMetadata(result.text);
+  await persistAiProfileMetadata(user, metadata);
   const reply = safetyNotice ? `${visibleText}\n\n${safetyNotice}` : visibleText;
   return NextResponse.json({
     ok: true,
