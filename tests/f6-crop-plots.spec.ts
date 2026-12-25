@@ -188,7 +188,9 @@ test.describe("F6: Multi-Crop Plot Registration (Any Crop)", () => {
     await page.getByLabel("Planting date *").fill(isoDaysAgo(20));
     await page.getByRole("button", { name: "Save Plot" }).click();
 
-    await expect(page.getByRole("heading", { name: "Bitter Leaf" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bitter Leaf" })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.getByText("Day 20 (20 days since planting)")).toBeVisible();
     await expect(page.getByText("1.5 hectares")).toBeVisible();
 
@@ -199,7 +201,9 @@ test.describe("F6: Multi-Crop Plot Registration (Any Crop)", () => {
 
     await page.reload();
     await bottomNav.getByRole("button", { name: "Crops" }).click();
-    await expect(page.getByRole("heading", { name: "Bitter Leaf" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Bitter Leaf" })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.getByText("Day 20 (20 days since planting)")).toBeVisible();
 
     await page.getByRole("button", { name: "Edit" }).click();

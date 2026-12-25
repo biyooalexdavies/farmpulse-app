@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { MARKETING_NAV_ITEMS, type MarketingView } from "@/components/marketing-view-types";
@@ -19,22 +20,14 @@ function BrandLogo({ onSelectHome }: { onSelectHome: () => void }) {
       }}
       className="inline-flex min-h-12 items-center gap-2 rounded-lg px-1 text-lg font-bold tracking-tight text-fp-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fp-green"
     >
-      <svg
-        width="24"
-        height="24"
-        viewBox="0 0 24 24"
-        fill="none"
-        aria-hidden="true"
-        className="shrink-0 text-fp-green"
-      >
-        <path
-          d="M12 21V11M12 11C12 7 15 4 20 4C20 9 17 12 12 12M12 14C12 10 9 7 4 7C4 12 7 15 12 15"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <Image
+        src="/logo.png"
+        width={28}
+        height={28}
+        alt=""
+        priority
+        className="shrink-0 object-contain"
+      />
       <span>FarmPulse</span>
     </Link>
   );

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 import { SITE_NAME } from "@/lib/seo";
 
@@ -11,24 +13,23 @@ export const APPLE_ICON_SIZE = {
   height: 180,
 };
 
-const LOGO_PATH =
-  "M12 21V11M12 11C12 7 15 4 20 4C20 9 17 12 12 12M12 14C12 10 9 7 4 7C4 12 7 15 12 15";
+let cachedLogoDataUri: string | null = null;
+let cachedWhiteLogoDataUri: string | null = null;
 
-export function BrandMarkSvg({ size, color }: { size: number; color: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <path
-        d={LOGO_PATH}
-        stroke={color}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+function readLogoDataUri(filename: "logo.png" | "logo-white.png"): string {
+  if (filename === "logo.png" && cachedLogoDataUri) return cachedLogoDataUri;
+  if (filename === "logo-white.png" && cachedWhiteLogoDataUri) return cachedWhiteLogoDataUri;
+
+  const filePath = path.join(process.cwd(), "public", filename);
+  const dataUri = `data:image/png;base64,${fs.readFileSync(filePath).toString("base64")}`;
+
+  if (filename === "logo.png") cachedLogoDataUri = dataUri;
+  else cachedWhiteLogoDataUri = dataUri;
+  return dataUri;
 }
 
 export function createBrandOgImageResponse(): ImageResponse {
+  const logoSrc = readLogoDataUri("logo.png");
   return new ImageResponse(
     <div
       style={{
@@ -48,14 +49,16 @@ export function createBrandOgImageResponse(): ImageResponse {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          width: "152px",
-          height: "152px",
+          width: "160px",
+          height: "160px",
           borderRadius: "36px",
-          backgroundColor: "#15803d",
-          boxShadow: "0 20px 50px rgba(21, 128, 61, 0.22)",
+          backgroundColor: "#ffffff",
+          border: "2px solid #d7e6dc",
+          boxShadow: "0 20px 50px rgba(35, 86, 43, 0.16)",
         }}
       >
-        <BrandMarkSvg size={96} color="#ffffff" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={logoSrc} width={116} height={116} alt={SITE_NAME} />
       </div>
       <div
         style={{
@@ -92,7 +95,7 @@ export function createBrandOgImageResponse(): ImageResponse {
           borderRadius: "999px",
           backgroundColor: "#e6f4ea",
           border: "1px solid #d7e6dc",
-          color: "#15803d",
+          color: "#23562B",
           fontSize: "22px",
           fontWeight: 600,
         }}
@@ -107,6 +110,7 @@ export function createBrandOgImageResponse(): ImageResponse {
 }
 
 export function createAppleIconResponse(): ImageResponse {
+  const logoWhiteSrc = readLogoDataUri("logo-white.png");
   return new ImageResponse(
     <div
       style={{
@@ -115,11 +119,12 @@ export function createAppleIconResponse(): ImageResponse {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#15803d",
+        backgroundColor: "#23562B",
         borderRadius: "36px",
       }}
     >
-      <BrandMarkSvg size={116} color="#ffffff" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={logoWhiteSrc} width={126} height={126} alt={SITE_NAME} />
     </div>,
     {
       ...APPLE_ICON_SIZE,

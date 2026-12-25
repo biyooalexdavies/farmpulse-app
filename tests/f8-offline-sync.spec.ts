@@ -44,7 +44,7 @@ test.describe("F8: Offline Text & Voice Crop Logging with Automatic Sync", () =>
     expect(res.status()).toBe(200);
     expect(res.headers()["content-type"]).toContain("javascript");
     const body = await res.text();
-    expect(body).toContain("farmpulse-shell-v1");
+    expect(body).toContain("farmpulse-shell-v2");
     expect(body).toContain('if (url.pathname.startsWith("/api/")) return;');
   });
 

@@ -1,5 +1,5 @@
-const CACHE_NAME = "farmpulse-shell-v1";
-const STATIC_ASSETS = ["/icon.svg", "/logo.svg", "/manifest.webmanifest"];
+const CACHE_NAME = "farmpulse-shell-v2";
+const STATIC_ASSETS = ["/icon.svg", "/logo.svg", "/logo.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

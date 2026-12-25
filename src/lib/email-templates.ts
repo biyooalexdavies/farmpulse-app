@@ -72,7 +72,7 @@ function renderBrandLayout(params: {
               <td style="padding:20px 24px;border-bottom:1px solid #d7e6dc;">
                 <table role="presentation" cellspacing="0" cellpadding="0">
                   <tr>
-                    <td style="width:32px;height:32px;background-color:#15803d;border-radius:8px;text-align:center;vertical-align:middle;">
+                    <td style="width:32px;height:32px;background-color:#23562B;border-radius:8px;text-align:center;vertical-align:middle;">
                       <img src="${logoUrl}" width="32" height="32" alt="${SITE_NAME}" style="display:block;border-radius:8px;" />
                     </td>
                     <td style="padding-left:10px;font-size:18px;font-weight:700;color:#111827;">${SITE_NAME}</td>
