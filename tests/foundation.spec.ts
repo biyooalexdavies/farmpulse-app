@@ -76,4 +76,26 @@ test.describe("Foundation smoke checks", () => {
     expect(unauthPost.headers()["x-ratelimit-limit"]).toBe("10");
     expect(unauthPost.headers()["cache-control"]).toContain("no-store");
   });
+
+  test("serves HTTP security headers and protects POST /api/cron/purge-voice", async ({
+    request,
+  }) => {
+    const testIp = `10.28.${Math.floor(1 + Math.random() * 250)}.${Math.floor(1 + Math.random() * 250)}`;
+
+    const homeRes = await request.get("/");
+    expect(homeRes.status()).toBe(200);
+    expect(homeRes.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(homeRes.headers()["x-frame-options"]).toBe("DENY");
+    expect(homeRes.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(homeRes.headers()["cross-origin-opener-policy"]).toBe("same-origin");
+    expect(homeRes.headers()["permissions-policy"]).toContain("camera=(self)");
+    expect(homeRes.headers()["permissions-policy"]).toContain("microphone=(self)");
+
+    const cronRes = await request.post("/api/cron/purge-voice", {
+      headers: { "X-Forwarded-For": testIp, Authorization: "Bearer wrong-secret" },
+    });
+    expect([401, 503]).toContain(cronRes.status());
+    expect(cronRes.headers()["x-ratelimit-limit"]).toBe("10");
+    expect(cronRes.headers()["cache-control"]).toContain("no-store");
+  });
 });
