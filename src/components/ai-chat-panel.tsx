@@ -37,9 +37,14 @@ interface AiChatMessagesProps {
   messages: ChatMessage[];
   activePlots: PublicCropPlot[];
   busy: boolean;
+  playingId: string | null;
+  loadingSpeechId: string | null;
+  cachedAudioIds: Set<string>;
+  speechError: string | null;
   onConfirm18Plus: (messageId: string, originalPrompt: string) => void;
   onLogSaved: (messageId: string, savedCard: PendingCropLogCard) => void;
   onLogDismissed: (messageId: string) => void;
+  onToggleSpeak: (messageId: string, text: string) => void;
   onUnauthorized: () => void;
 }
 
@@ -47,9 +52,14 @@ export function AiChatMessages({
   messages,
   activePlots,
   busy,
+  playingId,
+  loadingSpeechId,
+  cachedAudioIds,
+  speechError,
   onConfirm18Plus,
   onLogSaved,
   onLogDismissed,
+  onToggleSpeak,
   onUnauthorized,
 }: AiChatMessagesProps) {
   const endRef = useRef<HTMLDivElement>(null);
@@ -104,6 +114,53 @@ export function AiChatMessages({
                 I am 18 or older — Show instructions
               </button>
             ) : null}
+            {!isUser && !message.isError && message.content ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-fp-border/60 pt-2">
+                <button
+                  type="button"
+                  data-testid="chat-listen-button"
+                  aria-label={
+                    playingId === message.id
+                      ? "Stop spoken reply"
+                      : loadingSpeechId === message.id
+                        ? "Preparing spoken reply"
+                        : "Listen to reply"
+                  }
+                  onClick={() => onToggleSpeak(message.id, message.content)}
+                  className="inline-flex min-h-12 cursor-pointer items-center gap-1.5 rounded-lg border border-fp-border bg-fp-surface px-3 text-xs font-semibold text-fp-text hover:bg-fp-green-soft hover:text-fp-green"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path
+                      d="M11 5L6 9H2V15H6L11 19V5Z"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M15.5 8.5C16.8 9.8 16.8 14.2 15.5 15.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <span>
+                    {playingId === message.id
+                      ? "Stop"
+                      : loadingSpeechId === message.id
+                        ? "Loading..."
+                        : "Listen"}
+                  </span>
+                </button>
+                {cachedAudioIds.has(message.id) ? (
+                  <span
+                    data-testid="chat-audio-cached-badge"
+                    className="rounded-full bg-fp-green-soft px-2.5 py-0.5 text-[11px] font-semibold text-fp-green"
+                  >
+                    Cached offline
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             {!isUser && message.pendingLogCard ? (
               <CropLogConfirmCard
                 messageId={message.id}
@@ -117,6 +174,12 @@ export function AiChatMessages({
           </div>
         );
       })}
+
+      {speechError ? (
+        <p role="alert" className="text-xs font-medium text-red-700">
+          {speechError}
+        </p>
+      ) : null}
 
       {busy ? (
         <div

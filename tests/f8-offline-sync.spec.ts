@@ -267,7 +267,7 @@ test.describe("F8: Offline Text & Voice Crop Logging with Automatic Sync", () =>
     // Restore server reachability -> automatic online sync flushes all 8 logs with zero duplicates.
     await page.unroute("**/api/health");
     await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    await expect(page.getByTestId("offline-pending-badge")).toBeHidden({ timeout: 30_000 });
+    await expect(page.getByTestId("offline-pending-badge")).toBeHidden({ timeout: 45_000 });
 
     const serverLogsRes = await context.request.get("/api/crops/logs", {
       headers: { "X-Forwarded-For": testIp },

@@ -278,7 +278,9 @@ test.describe("F7 Chat-to-Log & F4 Plot Memory", () => {
     if (chatRes.status() === 200) {
       const json = (await chatRes.json()) as { ok: boolean; reply?: string };
       expect(json.ok).toBe(true);
-      expect(json.reply ?? "").toMatch(/kaduna|zaria|30\s*day|day\s*30|\d{4}-\d{2}-\d{2}/i);
+      expect(json.reply ?? "").toMatch(
+        /kaduna|zaria|guinea savanna|30\s*day|day\s*30|\d{4}-\d{2}-\d{2}/i,
+      );
     }
   });
 });

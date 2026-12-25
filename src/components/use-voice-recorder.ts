@@ -53,6 +53,8 @@ export function useVoiceRecorder({ onTranscript, onUnauthorized }: UseVoiceRecor
   }, []);
 
   useEffect(() => {
+    // Reset on mount so React 19 Strict Mode dev double-invocation doesn't leave recordings cancelled.
+    cancelledRef.current = false;
     return () => {
       cancelledRef.current = true;
       clearTimers();

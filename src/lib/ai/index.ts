@@ -88,3 +88,11 @@ export {
   type PersistVoiceInput,
   type PersistVoiceResult,
 } from "@/lib/ai/voice-storage";
+export {
+  MAX_TTS_TEXT_LENGTH,
+  parseTtsInput,
+  synthesizeReplySpeech,
+  wrapPcm16AsWav,
+  type TtsRequestInput,
+  type TtsSynthesisResult,
+} from "@/lib/ai/tts";

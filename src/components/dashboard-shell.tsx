@@ -11,6 +11,7 @@ import {
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { CropTrackerPanel } from "@/components/crop-tracker-panel";
 import { DashboardSidebar, type FarmerDashboardTab } from "@/components/dashboard-sidebar";
+import { useReplySpeech } from "@/components/use-reply-speech";
 import { useVoiceRecorder } from "@/components/use-voice-recorder";
 import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
 import type { PendingCropLogCard, PublicCropPlot } from "@/lib/crops/validation";
@@ -83,6 +84,11 @@ function DashboardShellContent() {
 
   const voice = useVoiceRecorder({
     onTranscript: handleVoiceTranscript,
+    onUnauthorized: handleUnauthorized,
+  });
+
+  const speech = useReplySpeech({
+    lowDataMode: user.lowDataMode,
     onUnauthorized: handleUnauthorized,
   });
 
@@ -220,18 +226,23 @@ function DashboardShellContent() {
         setActiveThreadId(data.threadId);
         setThreads((prev) => upsertThread(prev, data.threadId!, data.threadTitle ?? text));
       }
+      const replyId = data.assistantMessageId ?? makeMessageId();
+      const replyText = data.reply ?? "";
       setMessages((prev) => [
         ...prev,
         {
-          id: data.assistantMessageId ?? makeMessageId(),
+          id: replyId,
           role: "assistant",
-          content: data.reply ?? "",
+          content: replyText,
           blocked: data.blocked,
           requiresAgeConfirmation: data.requiresAgeConfirmation,
           originalPrompt: data.requiresAgeConfirmation ? text : undefined,
           pendingLogCard: data.pendingLogCard ?? null,
         },
       ]);
+      if (speech.autoPlayEnabled && replyText) {
+        void speech.toggleSpeak(replyId, replyText);
+      }
     } catch {
       setMessages((prev) => [
         ...prev,
@@ -290,6 +301,7 @@ function DashboardShellContent() {
   }
 
   function handleNewChat() {
+    speech.stopSpeech();
     voice.cancelRecording();
     voice.clearVoiceError();
     setActiveThreadId(null);
@@ -373,6 +385,22 @@ function DashboardShellContent() {
               {user.activeRole === "BUYER" ? "Buyer Marketplace" : "Farmer Dashboard"}
             </h1>
           </div>
+
+          {user.activeRole === "FARMER" && farmerTab === "chat" ? (
+            <button
+              type="button"
+              data-testid="voice-mode-toggle"
+              aria-pressed={speech.voiceMode}
+              onClick={() => speech.setVoiceMode((prev) => !prev)}
+              className={`inline-flex min-h-12 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold ${
+                speech.voiceMode
+                  ? "border-fp-green bg-fp-green-soft text-fp-green"
+                  : "border-fp-border bg-fp-bg text-fp-text-muted hover:bg-fp-surface"
+              }`}
+            >
+              <span>{speech.voiceMode ? "Voice: On" : "Voice: Off"}</span>
+            </button>
+          ) : null}
 
           {canSwitch ? (
             <div className="relative">
@@ -458,9 +486,14 @@ function DashboardShellContent() {
                 messages={messages}
                 activePlots={activePlots}
                 busy={chatBusy}
+                playingId={speech.playingId}
+                loadingSpeechId={speech.loadingId}
+                cachedAudioIds={speech.cachedIds}
+                speechError={speech.speechError}
                 onConfirm18Plus={handleConfirm18Plus}
                 onLogSaved={handleLogSaved}
                 onLogDismissed={handleLogDismissed}
+                onToggleSpeak={(id, text) => void speech.toggleSpeak(id, text)}
                 onUnauthorized={handleUnauthorized}
               />
             )

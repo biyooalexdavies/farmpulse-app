@@ -251,7 +251,17 @@ async function pingServerReachable(): Promise<boolean> {
   }
 }
 
-export async function flushOfflineQueue(): Promise<SyncResult> {
+let activeFlushPromise: Promise<SyncResult> | null = null;
+
+export function flushOfflineQueue(): Promise<SyncResult> {
+  if (activeFlushPromise) return activeFlushPromise;
+  activeFlushPromise = runFlushOfflineQueue().finally(() => {
+    activeFlushPromise = null;
+  });
+  return activeFlushPromise;
+}
+
+async function runFlushOfflineQueue(): Promise<SyncResult> {
   const initialCounts = await getOfflineQueueCounts();
   if (initialCounts.total === 0) {
     return {
