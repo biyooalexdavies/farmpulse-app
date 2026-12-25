@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
 import { formatFileSize, type CompressedCropImage } from "@/lib/offline/image-compression";
+import { formatVoiceTimer, MAX_VOICE_SECONDS } from "@/lib/offline/voice-recorder";
 
 export interface ChatMessage {
   id: string;
@@ -41,9 +42,7 @@ export function AiChatMessages({ messages, busy, onConfirm18Plus }: AiChatMessag
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, busy]);
 
-  if (messages.length === 0 && !busy) {
-    return null;
-  }
+  if (messages.length === 0 && !busy) return null;
 
   return (
     <div
@@ -109,31 +108,52 @@ export function AiChatMessages({ messages, busy, onConfirm18Plus }: AiChatMessag
 
 interface AiChatComposerProps {
   prompt: string;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
   busy: boolean;
   compressing: boolean;
+  recording: boolean;
+  transcribing: boolean;
+  elapsedSeconds: number;
   attachedImage: CompressedCropImage | null;
   imageError: string | null;
+  voiceError: string | null;
   onPromptChange: (value: string) => void;
   onPromptBlur: () => void;
   onFileSelected: (file: File) => void;
   onRemoveImage: () => void;
+  onStartRecording: () => void;
+  onStopRecording: () => void;
+  onCancelRecording: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }
 
 export function AiChatComposer({
   prompt,
+  inputRef,
   busy,
   compressing,
+  recording,
+  transcribing,
+  elapsedSeconds,
   attachedImage,
   imageError,
+  voiceError,
   onPromptChange,
   onPromptBlur,
   onFileSelected,
   onRemoveImage,
+  onStartRecording,
+  onStopRecording,
+  onCancelRecording,
   onSubmit,
 }: AiChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const canSend = !busy && !compressing && (prompt.trim().length > 0 || attachedImage !== null);
+  const canSend =
+    !busy &&
+    !compressing &&
+    !recording &&
+    !transcribing &&
+    (prompt.trim().length > 0 || attachedImage !== null);
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -144,13 +164,13 @@ export function AiChatComposer({
   return (
     <div className="border-t border-fp-border bg-fp-bg px-4 py-3">
       <div className="mx-auto max-w-3xl space-y-2">
-        {imageError ? (
+        {imageError || voiceError ? (
           <p
             role="alert"
-            data-testid="chat-image-error"
+            data-testid={imageError ? "chat-image-error" : "chat-voice-error"}
             className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-900"
           >
-            {imageError}
+            {imageError ?? voiceError}
           </p>
         ) : null}
 
@@ -158,6 +178,44 @@ export function AiChatComposer({
           <p role="status" className="text-xs font-medium text-fp-text-muted">
             Shrinking photo for faster upload...
           </p>
+        ) : null}
+
+        {transcribing ? (
+          <p
+            role="status"
+            data-testid="chat-voice-transcribing"
+            className="text-xs font-medium text-fp-text-muted"
+          >
+            Transcribing your voice note...
+          </p>
+        ) : null}
+
+        {recording ? (
+          <div
+            data-testid="chat-voice-bar"
+            className="flex items-center justify-between gap-2 rounded-lg border border-fp-green bg-fp-green-soft px-3 py-2"
+          >
+            <span className="flex items-center gap-2 text-xs font-semibold text-fp-green tabular-nums">
+              <span className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" />
+              Recording {formatVoiceTimer(elapsedSeconds)} / {formatVoiceTimer(MAX_VOICE_SECONDS)}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onCancelRecording}
+                className="inline-flex min-h-12 cursor-pointer items-center rounded-lg border border-fp-border bg-fp-bg px-3 text-xs font-semibold text-fp-text hover:bg-fp-surface"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={onStopRecording}
+                className="inline-flex min-h-12 cursor-pointer items-center rounded-lg bg-fp-green px-3 text-xs font-semibold text-fp-on-green hover:bg-fp-green-hover"
+              >
+                Stop & Transcribe
+              </button>
+            </div>
+          </div>
         ) : null}
 
         {attachedImage ? (
@@ -197,7 +255,7 @@ export function AiChatComposer({
         <form
           onSubmit={onSubmit}
           aria-label="FarmPulse AI chat"
-          aria-busy={busy || compressing}
+          aria-busy={busy || compressing || transcribing}
           className="flex items-center gap-2"
         >
           <input
@@ -212,7 +270,7 @@ export function AiChatComposer({
           <button
             type="button"
             aria-label="Attach crop photo"
-            disabled={busy || compressing}
+            disabled={busy || compressing || recording || transcribing}
             onClick={() => fileInputRef.current?.click()}
             className="inline-flex min-h-12 min-w-12 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-fp-border bg-fp-bg text-fp-text transition-colors hover:bg-fp-surface disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -227,20 +285,57 @@ export function AiChatComposer({
             </svg>
           </button>
 
-          <label htmlFor="dashboard-chat-input" className="sr-only">
-            Ask FarmPulse AI
-          </label>
-          <input
-            id="dashboard-chat-input"
-            name="prompt"
-            type="text"
-            value={prompt}
-            disabled={busy}
-            onChange={(event) => onPromptChange(event.target.value)}
-            onBlur={onPromptBlur}
-            placeholder="Ask about your crops or attach a photo..."
-            className="min-h-12 min-w-0 flex-1 rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green disabled:opacity-60"
-          />
+          <div
+            data-testid="chat-input-wrapper"
+            className="flex min-h-12 min-w-0 flex-1 items-center rounded-lg border border-fp-border bg-fp-bg pr-1 focus-within:border-fp-green focus-within:outline-2 focus-within:outline-fp-green"
+          >
+            <label htmlFor="dashboard-chat-input" className="sr-only">
+              Ask FarmPulse AI
+            </label>
+            <input
+              ref={inputRef}
+              id="dashboard-chat-input"
+              name="prompt"
+              type="text"
+              value={prompt}
+              disabled={busy || transcribing}
+              onChange={(event) => onPromptChange(event.target.value)}
+              onBlur={onPromptBlur}
+              placeholder="Ask about your crops or use voice..."
+              className="min-h-12 min-w-0 flex-1 bg-transparent px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:outline-none disabled:opacity-60"
+            />
+            <button
+              type="button"
+              aria-label={recording ? "Stop voice recording" : "Record voice prompt"}
+              data-testid="chat-mic-button"
+              disabled={busy || compressing || transcribing}
+              onClick={recording ? onStopRecording : onStartRecording}
+              className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                recording
+                  ? "bg-red-600 text-white hover:bg-red-700"
+                  : "text-fp-text-muted hover:bg-fp-surface hover:text-fp-green"
+              }`}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect
+                  x="9"
+                  y="3"
+                  width="6"
+                  height="11"
+                  rx="3"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                />
+                <path
+                  d="M5 11C5 14.866 8.134 18 12 18C15.866 18 19 14.866 19 11M12 18V21M9 21H15"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+
           <button
             type="submit"
             disabled={!canSend}

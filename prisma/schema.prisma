@@ -47,6 +47,7 @@ model User {
   sessions           Session[]
   chatThreads        ChatThread[]
   uploadedImages     UploadedImage[]
+  voiceRecordings    VoiceRecording[]
 }
 
 model OtpChallenge {
@@ -137,4 +138,25 @@ model UploadedImage {
   createdAt       DateTime             @default(now())
 
   @@index([userId, createdAt])
+}
+
+model VoiceRecording {
+  id              String               @id @default(cuid())
+  userId          String
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storageProvider ImageStorageProvider @default(DATABASE)
+  objectKey       String?
+  mimeType        String
+  sizeBytes       Int
+  durationSeconds Float
+  transcript      String?
+  model           String?
+  sha256          String
+  data            Bytes?
+  deleteAt        DateTime
+  purgedAt        DateTime?
+  createdAt       DateTime             @default(now())
+
+  @@index([userId, createdAt])
+  @@index([deleteAt])
 }

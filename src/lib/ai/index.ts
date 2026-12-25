@@ -71,3 +71,20 @@ export {
   type AiChatImageInput,
   type AiChatInput,
 } from "@/lib/ai/validation";
+export {
+  ALLOWED_AUDIO_MIMES,
+  MAX_AUDIO_BYTES,
+  MAX_AUDIO_DURATION_SECONDS,
+  MIN_AUDIO_BYTES,
+  parseTranscribeInput,
+  transcribeAudioWithGemini,
+  type TranscribeAudioInput,
+  type TranscribeAudioResult,
+} from "@/lib/ai/transcribe";
+export {
+  VOICE_RETENTION_MS,
+  persistVoiceRecording,
+  purgeExpiredVoiceRecordings,
+  type PersistVoiceInput,
+  type PersistVoiceResult,
+} from "@/lib/ai/voice-storage";

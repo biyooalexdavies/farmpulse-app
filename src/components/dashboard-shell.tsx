@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AiChatComposer,
   AiChatMessages,
@@ -10,6 +10,7 @@ import {
 } from "@/components/ai-chat-panel";
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
+import { useVoiceRecorder } from "@/components/use-voice-recorder";
 import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
 import { compressCropImage, type CompressedCropImage } from "@/lib/offline/image-compression";
 import type { PublicUser } from "@/lib/auth/serialize";
@@ -64,6 +65,21 @@ function DashboardShellContent() {
   const [compressingImage, setCompressingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [chatBusy, setChatBusy] = useState(false);
+  const chatInputRef = useRef<HTMLInputElement>(null);
+
+  const handleVoiceTranscript = useCallback((transcript: string) => {
+    setPrompt((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+    window.setTimeout(() => chatInputRef.current?.focus(), 0);
+  }, []);
+
+  const handleUnauthorized = useCallback(() => {
+    router.push("/auth");
+  }, [router]);
+
+  const voice = useVoiceRecorder({
+    onTranscript: handleVoiceTranscript,
+    onUnauthorized: handleUnauthorized,
+  });
 
   const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
   const bottomTabs = user.activeRole === "BUYER" ? BUYER_BOTTOM_TABS : FARMER_BOTTOM_TABS;
@@ -236,6 +252,8 @@ function DashboardShellContent() {
   }
 
   function handleNewChat() {
+    voice.cancelRecording();
+    voice.clearVoiceError();
     setActiveThreadId(null);
     setMessages([]);
     setPrompt("");
@@ -394,10 +412,15 @@ function DashboardShellContent() {
         {user.activeRole === "FARMER" ? (
           <AiChatComposer
             prompt={prompt}
+            inputRef={chatInputRef}
             busy={chatBusy}
             compressing={compressingImage}
+            recording={voice.recording}
+            transcribing={voice.transcribing}
+            elapsedSeconds={voice.elapsedSeconds}
             attachedImage={attachedImage}
             imageError={imageError}
+            voiceError={voice.voiceError}
             onPromptChange={setPrompt}
             onPromptBlur={() => setPrompt((prev) => prev.trim())}
             onFileSelected={(file) => void handleFileSelected(file)}
@@ -405,6 +428,9 @@ function DashboardShellContent() {
               setAttachedImage(null);
               setImageError(null);
             }}
+            onStartRecording={() => void voice.startRecording()}
+            onStopRecording={voice.stopRecording}
+            onCancelRecording={voice.cancelRecording}
             onSubmit={handleSubmit}
           />
         ) : null}
