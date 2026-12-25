@@ -12,6 +12,7 @@ export {
   createHarvestListingSchema,
   formatCommissionPercent,
   getListingTodayIsoUtc,
+  marketplaceFilterSchema,
   maskPublicContactInfo,
   updateHarvestListingSchema,
   type CreateHarvestListingInput,
@@ -19,6 +20,8 @@ export {
   type HarvestListingStatusValue,
   type HarvestUnit,
   type ListingPhotoInput,
+  type MarketplaceFilterInput,
+  type MarketplaceListingCard,
   type PublicHarvestListing,
   type UpdateHarvestListingInput,
 } from "@/lib/commerce/validation";
@@ -31,3 +34,5 @@ export {
   serializeHarvestListing,
   updateFarmerListing,
 } from "@/lib/commerce/listings";
+
+export { searchActiveMarketplaceListings } from "@/lib/commerce/marketplace";

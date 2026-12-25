@@ -157,3 +157,75 @@ export function formatCommissionPercent(rate: number): string {
 export function getListingTodayIsoUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+const optionalQueryNumber = z
+  .string()
+  .trim()
+  .optional()
+  .transform((val) => {
+    if (!val) return undefined;
+    const num = Number(val);
+    return Number.isFinite(num) && num >= 0 ? num : NaN;
+  })
+  .refine((val) => val === undefined || Number.isFinite(val), "Enter a valid number filter.");
+
+const optionalQueryDate = z
+  .string()
+  .trim()
+  .optional()
+  .transform((val) => (val && val.length > 0 ? val : undefined))
+  .refine((val) => val === undefined || isValidIsoDate(val), "Enter a valid date filter.");
+
+export const marketplaceFilterSchema = z.object({
+  q: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  grade: z
+    .string()
+    .trim()
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined))
+    .refine(
+      (val) => val === undefined || (HARVEST_GRADES as readonly string[]).includes(val),
+      "Invalid grade filter.",
+    )
+    .transform((val) => val as HarvestGradeValue | undefined),
+  state: z
+    .string()
+    .trim()
+    .max(80)
+    .optional()
+    .transform((val) => (val && val.length > 0 ? val : undefined)),
+  minQty: optionalQueryNumber,
+  maxQty: optionalQueryNumber,
+  minPrice: optionalQueryNumber,
+  maxPrice: optionalQueryNumber,
+  harvestFrom: optionalQueryDate,
+  harvestTo: optionalQueryDate,
+  sort: z.enum(["newest", "price_asc", "price_desc"]).optional().default("newest"),
+});
+
+export type MarketplaceFilterInput = z.infer<typeof marketplaceFilterSchema>;
+
+// Strictly buyer-facing public catalog fields: NEVER includes phone, email, GPS, commission, or review notes.
+export interface MarketplaceListingCard {
+  id: string;
+  cropName: string;
+  grade: HarvestGradeValue;
+  quantityAvailable: number;
+  unit: string;
+  pricePerUnitNgn: number;
+  harvestWindowStart: string;
+  harvestWindowEnd: string;
+  state: string;
+  lga: string;
+  description: string;
+  hasLivePhoto: boolean;
+  photoUrl: string | null;
+  photoCount: number;
+  sellerDisplayName: string;
+  createdAt: string;
+}

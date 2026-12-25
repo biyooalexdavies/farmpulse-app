@@ -9,6 +9,7 @@ import {
   type ChatMessage,
 } from "@/components/ai-chat-panel";
 import { AuthProvider, useAuth } from "@/components/auth-provider";
+import { BuyerMarketplacePanel } from "@/components/buyer-marketplace-panel";
 import { CropTrackerPanel } from "@/components/crop-tracker-panel";
 import { DashboardSidebar, type FarmerDashboardTab } from "@/components/dashboard-sidebar";
 import { FarmerListingsPanel } from "@/components/farmer-listings-panel";
@@ -504,7 +505,12 @@ function DashboardShellContent() {
                 onUnauthorized={handleUnauthorized}
               />
             )
-          ) : null}
+          ) : (
+            <BuyerMarketplacePanel
+              lowDataMode={user.lowDataMode}
+              onUnauthorized={handleUnauthorized}
+            />
+          )}
         </main>
 
         {user.activeRole === "FARMER" && farmerTab === "chat" ? (
