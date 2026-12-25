@@ -99,9 +99,7 @@ test.describe("POST /api/ai/chat", () => {
     expect(gateJson.reply).toContain("18 or older");
   });
 
-  test("calls Gemini Flash cleanly when authenticated and degrades gracefully on 503/429", async ({
-    request,
-  }) => {
+  test("returns real agronomy advice from Gemini when authenticated", async ({ request }) => {
     test.setTimeout(45_000);
     const testIp = `192.0.2.${Math.floor(1 + Math.random() * 250)}`;
     await signInWithOtp(request, testIp);
@@ -123,22 +121,16 @@ test.describe("POST /api/ai/chat", () => {
     expect(res.headers()["x-ratelimit-limit"]).toBe("30");
     expect(res.headers()["cache-control"]).toContain("no-store");
 
-    if (res.status() === 200) {
-      const json = (await res.json()) as {
-        ok: boolean;
-        reply?: string;
-        model?: string;
-      };
-      expect(json.ok).toBe(true);
-      expect(json.model).toBe("gemini-3.8-flash");
-      expect(json.reply?.trim().length).toBeGreaterThan(20);
-      return;
-    }
-
-    // External Gemini demand spikes return bounded 503/429/504 without leaking internals.
-    expect([429, 503, 504]).toContain(res.status());
-    const errJson = (await res.json()) as { ok: boolean; error?: string };
-    expect(errJson.ok).toBe(false);
-    expect(errJson.error).toContain("FarmPulse AI");
+    expect(res.status()).toBe(200);
+    const json = (await res.json()) as {
+      ok: boolean;
+      reply?: string;
+      model?: string;
+    };
+    expect(json.ok).toBe(true);
+    expect(["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]).toContain(
+      json.model,
+    );
+    expect(json.reply?.trim().length).toBeGreaterThan(20);
   });
 });

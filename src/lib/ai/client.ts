@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import { getGeminiConfig, type GeminiModelTier } from "@/lib/ai/config";
+import { FALLBACK_GEMINI_MODEL, getGeminiConfig, type GeminiModelTier } from "@/lib/ai/config";
 
 export interface GeminiTextRequest {
   input: string;
@@ -33,6 +33,14 @@ function classifyGeminiErrorStatus(message: string): 429 | 502 | 503 | 504 {
   return 502;
 }
 
+function buildModelOrder(tier: GeminiModelTier, flashModel: string, longModel: string): string[] {
+  const ordered =
+    tier === "long"
+      ? [longModel, flashModel, FALLBACK_GEMINI_MODEL]
+      : [flashModel, FALLBACK_GEMINI_MODEL, longModel];
+  return [...new Set(ordered)];
+}
+
 export async function generateGeminiText(request: GeminiTextRequest): Promise<GeminiTextResult> {
   const configResult = getGeminiConfig();
   if (!configResult.ok) {
@@ -44,45 +52,53 @@ export async function generateGeminiText(request: GeminiTextRequest): Promise<Ge
     return { ok: false, error: "Input prompt cannot be empty.", status: 400 };
   }
 
-  const tier = request.tier ?? "flash";
-  const model = tier === "long" ? configResult.data.longModel : configResult.data.flashModel;
+  const client = getOrCreateClient(configResult.data.apiKey);
+  const models = buildModelOrder(
+    request.tier ?? "flash",
+    configResult.data.flashModel,
+    configResult.data.longModel,
+  );
+  const timeoutMs = request.timeoutMs ?? 20_000;
+  let lastError = "Gemini request failed.";
+  let lastStatus: 429 | 502 | 503 | 504 = 502;
 
-  try {
-    const client = getOrCreateClient(configResult.data.apiKey);
-    const generationConfig =
-      request.maxOutputTokens !== undefined || request.thinkingLevel !== undefined
-        ? {
-            ...(request.maxOutputTokens !== undefined
-              ? { max_output_tokens: request.maxOutputTokens }
-              : {}),
-            ...(request.thinkingLevel !== undefined
-              ? { thinking_level: request.thinkingLevel }
-              : {}),
-          }
-        : undefined;
-
-    const interaction = await client.interactions.create(
-      {
+  for (const model of models) {
+    const startedAt = Date.now();
+    try {
+      const response = await client.models.generateContent({
         model,
-        input: trimmedInput,
-        store: request.store ?? false,
-        ...(request.systemInstruction ? { system_instruction: request.systemInstruction } : {}),
-        ...(generationConfig ? { generation_config: generationConfig } : {}),
-      },
-      {
-        timeout_ms: request.timeoutMs ?? 12_000,
-        retries: { strategy: "none" },
-      },
-    );
-
-    return {
-      ok: true,
-      text: interaction.output_text ?? "",
-      model,
-      ...(interaction.id ? { interactionId: interaction.id } : {}),
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Gemini request failed.";
-    return { ok: false, error: message, status: classifyGeminiErrorStatus(message) };
+        contents: trimmedInput,
+        config: {
+          ...(request.systemInstruction ? { systemInstruction: request.systemInstruction } : {}),
+          ...(request.maxOutputTokens !== undefined
+            ? { maxOutputTokens: request.maxOutputTokens }
+            : {}),
+          abortSignal: AbortSignal.timeout(timeoutMs),
+        },
+      });
+      const text = response.text?.trim() ?? "";
+      if (text) {
+        return {
+          ok: true,
+          text,
+          model,
+          ...(response.responseId ? { interactionId: response.responseId } : {}),
+        };
+      }
+      lastError = `Model ${model} returned an empty response.`;
+      lastStatus = 502;
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "Gemini request failed.";
+      lastStatus = classifyGeminiErrorStatus(lastError);
+      console.warn(
+        `[FarmPulse AI] ${model} failed (${lastStatus}, ${Date.now() - startedAt}ms):`,
+        lastError.slice(0, 160),
+      );
+      if (lastStatus !== 503 && lastStatus !== 429 && lastStatus !== 504) {
+        break;
+      }
+    }
   }
+
+  return { ok: false, error: lastError, status: lastStatus };
 }

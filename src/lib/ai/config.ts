@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-export const DEFAULT_GEMINI_MODEL_FLASH = "gemini-3.8-flash";
+export const DEFAULT_GEMINI_MODEL_FLASH = "gemini-3.5-flash-lite";
 export const DEFAULT_GEMINI_MODEL_LONG = "gemini-4-hydrogen";
+export const FALLBACK_GEMINI_MODEL = "gemini-3.1-flash-lite";
 
 export type GeminiModelTier = "flash" | "long";
 
