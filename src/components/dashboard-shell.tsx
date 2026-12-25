@@ -1,6 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import {
+  AiChatComposer,
+  AiChatMessages,
+  type AiChatApiResponse,
+  type ChatMessage,
+} from "@/components/ai-chat-panel";
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { DashboardSidebar } from "@/components/dashboard-sidebar";
 import type { PublicUser } from "@/lib/auth/serialize";
@@ -9,20 +16,91 @@ import type { ActiveRoleValue } from "@/lib/auth/validation";
 const FARMER_BOTTOM_TABS = ["AI Chat", "Crops", "Listings", "Orders"] as const;
 const BUYER_BOTTOM_TABS = ["Marketplace", "Orders", "Saved", "Profile"] as const;
 
+function makeMessageId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function DashboardShellContent() {
+  const router = useRouter();
   const { user, switchingRole, authError, clearAuthError, switchRole, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatBusy, setChatBusy] = useState(false);
 
   const canSwitch = user.hasFarmerRole && user.hasBuyerRole;
   const bottomTabs = user.activeRole === "BUYER" ? BUYER_BOTTOM_TABS : FARMER_BOTTOM_TABS;
 
+  async function sendChatMessage(text: string, ageConfirmed18Plus: boolean) {
+    setChatBusy(true);
+    try {
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, ageConfirmed18Plus }),
+      });
+      if (res.status === 401) {
+        router.push("/auth");
+        return;
+      }
+      const data = (await res.json()) as AiChatApiResponse;
+      if (!res.ok || !data.ok) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: makeMessageId(),
+            role: "assistant",
+            content: data.error ?? "Could not reach FarmPulse AI. Please try again.",
+            isError: true,
+          },
+        ]);
+        return;
+      }
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: makeMessageId(),
+          role: "assistant",
+          content: data.reply ?? "",
+          blocked: data.blocked,
+          requiresAgeConfirmation: data.requiresAgeConfirmation,
+          originalPrompt: data.requiresAgeConfirmation ? text : undefined,
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: makeMessageId(),
+          role: "assistant",
+          content: "Network error. Check your signal and try again.",
+          isError: true,
+        },
+      ]);
+    } finally {
+      setChatBusy(false);
+    }
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (prompt.trim().length === 0) return;
+    const trimmed = prompt.trim();
+    if (!trimmed || chatBusy) return;
     setPrompt("");
+    setMessages((prev) => [...prev, { id: makeMessageId(), role: "user", content: trimmed }]);
+    void sendChatMessage(trimmed, false);
+  }
+
+  function handleConfirm18Plus(messageId: string, originalPrompt: string) {
+    if (!originalPrompt || chatBusy) return;
+    setMessages((prev) =>
+      prev.map((item) =>
+        item.id === messageId ? { ...item, requiresAgeConfirmation: false } : item,
+      ),
+    );
+    void sendChatMessage(originalPrompt, true);
   }
 
   async function handleSwitchRole(targetRole: ActiveRoleValue) {
@@ -159,37 +237,24 @@ function DashboardShellContent() {
           aria-label="Dashboard main content"
           data-active-role={user.activeRole}
           className="flex-1 overflow-y-auto bg-fp-bg px-4 py-6"
-        />
+        >
+          {user.activeRole === "FARMER" ? (
+            <AiChatMessages
+              messages={messages}
+              busy={chatBusy}
+              onConfirm18Plus={handleConfirm18Plus}
+            />
+          ) : null}
+        </main>
 
         {user.activeRole === "FARMER" ? (
-          <div className="border-t border-fp-border bg-fp-bg px-4 py-3">
-            <form
-              onSubmit={handleSubmit}
-              aria-label="FarmPulse AI chat"
-              className="mx-auto flex max-w-3xl items-center gap-2"
-            >
-              <label htmlFor="dashboard-chat-input" className="sr-only">
-                Ask FarmPulse AI
-              </label>
-              <input
-                id="dashboard-chat-input"
-                name="prompt"
-                type="text"
-                value={prompt}
-                onChange={(event) => setPrompt(event.target.value)}
-                onBlur={() => setPrompt((prev) => prev.trim())}
-                placeholder="Ask about your crops or log an activity..."
-                className="min-h-12 min-w-0 flex-1 rounded-lg border border-fp-border bg-fp-bg px-3 text-base text-fp-text placeholder:text-fp-text-muted focus:border-fp-green focus:outline-2 focus:outline-fp-green"
-              />
-              <button
-                type="submit"
-                disabled={prompt.trim().length === 0}
-                className="inline-flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-fp-green px-5 text-base font-semibold text-fp-on-green transition-colors hover:bg-fp-green-hover disabled:opacity-60"
-              >
-                Send
-              </button>
-            </form>
-          </div>
+          <AiChatComposer
+            prompt={prompt}
+            busy={chatBusy}
+            onPromptChange={setPrompt}
+            onPromptBlur={() => setPrompt((prev) => prev.trim())}
+            onSubmit={handleSubmit}
+          />
         ) : null}
 
         <nav

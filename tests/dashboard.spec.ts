@@ -69,12 +69,71 @@ test.describe("Dashboard shell & full route verification (360x800)", () => {
     await expect(chatInput).toBeVisible();
     await expect(sendButton).toBeVisible();
 
+    let ageConfirmedSeen = false;
+    await page.route("**/api/ai/chat", async (route) => {
+      const payload = route.request().postDataJSON() as {
+        message: string;
+        ageConfirmed18Plus?: boolean;
+      };
+      if (payload.message.includes("fungicide") && !payload.ageConfirmed18Plus) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: true,
+            requiresAgeConfirmation: true,
+            reply: "Confirm you are 18 or older to view chemical instructions.",
+          }),
+        });
+        return;
+      }
+      if (payload.message.includes("fungicide") && payload.ageConfirmed18Plus) {
+        ageConfirmedSeen = true;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            ok: true,
+            reply:
+              "1. Check the product label first.\n\nSafety notice: Wear gloves and face cover.",
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ok: true,
+          reply: "1. Water your maize gently after planting.\n2. Check soil moisture in 3 days.",
+        }),
+      });
+    });
+
     await expect(async () => {
       await chatInput.fill("Planted maize today");
       await expect(sendButton).toBeEnabled();
     }).toPass();
     await sendButton.click();
     await expect(chatInput).toHaveValue("");
+    await expect(page.getByTestId("chat-user-message")).toContainText("Planted maize today");
+    await expect(page.getByTestId("chat-assistant-message")).toContainText(
+      "Water your maize gently after planting.",
+    );
+
+    // Chemical prompt triggers 18+ confirmation button and re-sends with confirmation
+    await chatInput.fill("Can I spray fungicide on my tomatoes?");
+    await sendButton.click();
+    const confirmBtn = page.getByRole("button", { name: "I am 18 or older — Show instructions" });
+    await expect(confirmBtn).toBeVisible();
+    await confirmBtn.click();
+    await expect(page.getByText("Safety notice: Wear gloves and face cover.")).toBeVisible();
+    expect(ageConfirmedSeen).toBe(true);
+
+    const chatOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(chatOverflow).toBe(false);
 
     await page.getByRole("button", { name: "Open sidebar" }).click();
     await expect(page.getByRole("navigation", { name: "Dashboard sidebar" })).toBeVisible();
