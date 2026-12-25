@@ -1,6 +1,8 @@
 export {
+  DEFAULT_GEMINI_MODEL_CLASSIFIER,
   DEFAULT_GEMINI_MODEL_FLASH,
   DEFAULT_GEMINI_MODEL_LONG,
+  FALLBACK_GEMINI_MODEL,
   getGeminiConfig,
   isGeminiConfigured,
   resolveGeminiModel,
@@ -8,7 +10,18 @@ export {
   type GeminiConfigResult,
   type GeminiModelTier,
 } from "@/lib/ai/config";
-export { generateGeminiText, type GeminiTextRequest, type GeminiTextResult } from "@/lib/ai/client";
+export {
+  generateGeminiText,
+  getOrCreateGeminiClient,
+  type GeminiTextRequest,
+  type GeminiTextResult,
+} from "@/lib/ai/client";
+export {
+  CLASSIFIER_SYSTEM_INSTRUCTION,
+  classifyAiRequest,
+  type AiClassification,
+  type ClassifierContext,
+} from "@/lib/ai/classifier";
 export {
   AI_META_CLOSE_TAG,
   AI_META_OPEN_TAG,

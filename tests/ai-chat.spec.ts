@@ -99,17 +99,52 @@ test.describe("POST /api/ai/chat", () => {
     expect(gateJson.reply).toContain("18 or older");
   });
 
-  test("returns real agronomy advice from Gemini when authenticated", async ({ request }) => {
-    test.setTimeout(45_000);
+  test("classifies simple and complex prompts with Gemini 3.5 Flash Lite and returns live advice", async ({
+    request,
+  }) => {
+    test.setTimeout(60_000);
     const testIp = `192.0.2.${Math.floor(1 + Math.random() * 250)}`;
     await signInWithOtp(request, testIp);
 
-    const res = await request.post("/api/ai/chat", {
+    const simpleRes = await request.post("/api/ai/chat", {
       headers: { "X-Forwarded-For": testIp },
       timeout: 30_000,
       data: {
-        message: "My maize leaves have small yellow spots. What should I check first?",
-        tier: "flash",
+        message: "Hello, good morning! How are you today?",
+      },
+    });
+    expect(simpleRes.status()).toBe(200);
+    expect(simpleRes.headers()["x-ratelimit-limit"]).toBe("30");
+    expect(simpleRes.headers()["cache-control"]).toContain("no-store");
+    const simpleJson = (await simpleRes.json()) as {
+      ok: boolean;
+      reply?: string;
+      model?: string;
+      routing?: {
+        classifierModel?: string;
+        complexity?: string;
+        selectedTier?: string;
+        source?: string;
+      };
+    };
+    expect(simpleJson.ok).toBe(true);
+    expect(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]).toContain(
+      simpleJson.routing?.classifierModel,
+    );
+    expect(simpleJson.routing?.source).toBe("classifier");
+    expect(simpleJson.routing?.complexity).toBe("simple");
+    expect(simpleJson.routing?.selectedTier).toBe("flash");
+    expect(["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]).toContain(
+      simpleJson.model,
+    );
+    expect(simpleJson.reply?.trim().length).toBeGreaterThan(10);
+
+    const complexRes = await request.post("/api/ai/chat", {
+      headers: { "X-Forwarded-For": testIp },
+      timeout: 35_000,
+      data: {
+        message:
+          "Compare spacing, split NPK timing, and blight drainage for maize versus tomato across 2 hectares in Kaduna during transitional rain.",
         plotContext: {
           cropName: "Maize",
           daysSincePlanting: 28,
@@ -118,19 +153,25 @@ test.describe("POST /api/ai/chat", () => {
         },
       },
     });
-    expect(res.headers()["x-ratelimit-limit"]).toBe("30");
-    expect(res.headers()["cache-control"]).toContain("no-store");
-
-    expect(res.status()).toBe(200);
-    const json = (await res.json()) as {
+    expect(complexRes.status()).toBe(200);
+    const complexJson = (await complexRes.json()) as {
       ok: boolean;
       reply?: string;
       model?: string;
+      routing?: {
+        classifierModel?: string;
+        complexity?: string;
+        selectedTier?: string;
+        source?: string;
+      };
     };
-    expect(json.ok).toBe(true);
-    expect(["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.1-flash-lite"]).toContain(
-      json.model,
+    expect(complexJson.ok).toBe(true);
+    expect(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]).toContain(
+      complexJson.routing?.classifierModel,
     );
-    expect(json.reply?.trim().length).toBeGreaterThan(20);
+    expect(complexJson.routing?.source).toBe("classifier");
+    expect(complexJson.routing?.complexity).toBe("complex");
+    expect(complexJson.routing?.selectedTier).toBe("long");
+    expect(complexJson.reply?.trim().length).toBeGreaterThan(20);
   });
 });

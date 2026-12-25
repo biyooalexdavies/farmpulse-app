@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import {
+  AGE_GATE_PROMPT,
+  AGROCHEMICAL_SAFETY_NOTICE,
+  BANNED_CHEMICAL_REPLY,
+  MEDICAL_EMERGENCY_REPLY,
   buildAgronomySystemInstruction,
+  classifyAiRequest,
   evaluateAiSafety,
   extractAiReplyAndMetadata,
   generateGeminiText,
@@ -10,6 +15,7 @@ import {
   parseAiChatInput,
   persistAiProfileMetadata,
   type AiChatInput,
+  type AiClassification,
   type UserAiMemorySnapshot,
 } from "@/lib/ai";
 import {
@@ -43,10 +49,54 @@ function buildPromptContext(input: AiChatInput, user: UserAiMemorySnapshot) {
   };
 }
 
-async function handleGeminiTurn(
+function buildRoutingPayload(classification: AiClassification, selectedTier: "flash" | "long") {
+  return {
+    classifierModel: classification.classifierModel,
+    complexity: classification.complexity,
+    category: classification.category,
+    selectedTier,
+    source: classification.source,
+    reason: classification.reason,
+  };
+}
+
+function checkClassifiedSafety(
+  classification: AiClassification,
+  ageConfirmed18Plus: boolean,
+): NextResponse | null {
+  if (classification.safetyFlag === "medical_emergency") {
+    return NextResponse.json({
+      ok: true,
+      blocked: true,
+      reason: "medical_emergency",
+      reply: MEDICAL_EMERGENCY_REPLY,
+      routing: buildRoutingPayload(classification, "flash"),
+    });
+  }
+  if (classification.safetyFlag === "banned_chemical") {
+    return NextResponse.json({
+      ok: true,
+      blocked: true,
+      reason: "banned_chemical",
+      reply: BANNED_CHEMICAL_REPLY,
+      routing: buildRoutingPayload(classification, "flash"),
+    });
+  }
+  if (classification.safetyFlag === "agrochemical_18plus" && !ageConfirmed18Plus) {
+    return NextResponse.json({
+      ok: true,
+      requiresAgeConfirmation: true,
+      reply: AGE_GATE_PROMPT,
+      routing: buildRoutingPayload(classification, "flash"),
+    });
+  }
+  return null;
+}
+
+async function handleClassifiedTurn(
   input: AiChatInput,
   user: UserAiMemorySnapshot,
-  safetyNotice?: string,
+  initialSafetyNotice?: string,
 ): Promise<NextResponse> {
   if (!isGeminiConfigured()) {
     return NextResponse.json(
@@ -55,13 +105,27 @@ async function handleGeminiTurn(
     );
   }
 
-  const systemInstruction = buildAgronomySystemInstruction(buildPromptContext(input, user));
+  const promptContext = buildPromptContext(input, user);
+  const classification = await classifyAiRequest(input.message, {
+    state: promptContext.state,
+    lga: promptContext.lga,
+    cropName: promptContext.cropName,
+  });
+
+  const classifiedBlock = checkClassifiedSafety(classification, input.ageConfirmed18Plus);
+  if (classifiedBlock) return classifiedBlock;
+
+  const safetyNotice =
+    initialSafetyNotice ??
+    (classification.safetyFlag === "agrochemical_18plus" ? AGROCHEMICAL_SAFETY_NOTICE : undefined);
+  const selectedTier = input.tier === "auto" ? classification.recommendedTier : input.tier;
+  const systemInstruction = buildAgronomySystemInstruction(promptContext);
+
   const result = await generateGeminiText({
     input: input.message,
-    tier: input.tier,
+    tier: selectedTier,
     systemInstruction,
     maxOutputTokens: 640,
-    thinkingLevel: "low",
     store: false,
   });
 
@@ -76,7 +140,10 @@ async function handleGeminiTurn(
           : status === 504
             ? "FarmPulse AI took too long to respond. Please try again."
             : "Could not generate agronomy advice right now. Please try again.";
-    return NextResponse.json({ ok: false, error }, { status });
+    return NextResponse.json(
+      { ok: false, error, routing: buildRoutingPayload(classification, selectedTier) },
+      { status },
+    );
   }
 
   const { visibleText, metadata } = extractAiReplyAndMetadata(result.text);
@@ -86,6 +153,7 @@ async function handleGeminiTurn(
     ok: true,
     reply,
     model: result.model,
+    routing: buildRoutingPayload(classification, selectedTier),
     ...(result.interactionId ? { interactionId: result.interactionId } : {}),
     ...(metadata ? { metadata } : {}),
     ...(safetyNotice ? { safetyNotice } : {}),
@@ -141,7 +209,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       NextResponse.json({ ok: true, requiresAgeConfirmation: true, reply: safety.reply }),
     );
   } else {
-    response = finalize(await handleGeminiTurn(parsed.data, auth.user, safety.safetyNotice));
+    response = finalize(await handleClassifiedTurn(parsed.data, auth.user, safety.safetyNotice));
   }
 
   await refreshOrRotateSession(auth.session, response);

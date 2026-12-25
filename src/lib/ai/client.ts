@@ -18,7 +18,7 @@ export type GeminiTextResult =
 let cachedClient: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
 
-function getOrCreateClient(apiKey: string): GoogleGenAI {
+export function getOrCreateGeminiClient(apiKey: string): GoogleGenAI {
   if (!cachedClient || cachedApiKey !== apiKey) {
     cachedClient = new GoogleGenAI({ apiKey });
     cachedApiKey = apiKey;
@@ -52,7 +52,7 @@ export async function generateGeminiText(request: GeminiTextRequest): Promise<Ge
     return { ok: false, error: "Input prompt cannot be empty.", status: 400 };
   }
 
-  const client = getOrCreateClient(configResult.data.apiKey);
+  const client = getOrCreateGeminiClient(configResult.data.apiKey);
   const models = buildModelOrder(
     request.tier ?? "flash",
     configResult.data.flashModel,
