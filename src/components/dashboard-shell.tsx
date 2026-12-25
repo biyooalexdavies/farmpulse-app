@@ -11,6 +11,7 @@ import {
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { CropTrackerPanel } from "@/components/crop-tracker-panel";
 import { DashboardSidebar, type FarmerDashboardTab } from "@/components/dashboard-sidebar";
+import { FarmerListingsPanel } from "@/components/farmer-listings-panel";
 import { useReplySpeech } from "@/components/use-reply-speech";
 import { useVoiceRecorder } from "@/components/use-voice-recorder";
 import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
@@ -481,6 +482,12 @@ function DashboardShellContent() {
                 defaultLga={user.lga ?? ""}
                 onUnauthorized={handleUnauthorized}
               />
+            ) : farmerTab === "listings" ? (
+              <FarmerListingsPanel
+                defaultState={user.state ?? ""}
+                defaultLga={user.lga ?? ""}
+                onUnauthorized={handleUnauthorized}
+              />
             ) : (
               <AiChatMessages
                 messages={messages}
@@ -534,12 +541,14 @@ function DashboardShellContent() {
             const isFarmer = user.activeRole === "FARMER";
             const isActive = isFarmer
               ? (tab === "AI Chat" && farmerTab === "chat") ||
-                (tab === "Crops" && farmerTab === "crops")
+                (tab === "Crops" && farmerTab === "crops") ||
+                (tab === "Listings" && farmerTab === "listings")
               : index === 0;
             const handleTabClick = () => {
               if (!isFarmer) return;
               if (tab === "AI Chat") setFarmerTab("chat");
               if (tab === "Crops") setFarmerTab("crops");
+              if (tab === "Listings") setFarmerTab("listings");
             };
             return (
               <button

@@ -33,6 +33,18 @@ enum CropLogCategory {
   OTHER
 }
 
+enum HarvestGrade {
+  GRADE_A
+  GRADE_B
+}
+
+enum HarvestListingStatus {
+  ACTIVE
+  PENDING_REVIEW
+  PAUSED
+  SOLD_OUT
+}
+
 model HealthCheck {
   id        String   @id @default(cuid())
   label     String
@@ -61,6 +73,7 @@ model User {
   voiceRecordings    VoiceRecording[]
   cropPlots          CropPlot[]
   cropLogs           CropLog[]
+  harvestListings    HarvestListing[]
 }
 
 model OtpChallenge {
@@ -191,6 +204,7 @@ model CropPlot {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   logs         CropLog[]
+  listings     HarvestListing[]
 
   @@index([userId, archivedAt, createdAt])
 }
@@ -214,4 +228,59 @@ model CropLog {
 
   @@index([userId, loggedDate])
   @@index([plotId, loggedDate])
+}
+
+model HarvestListing {
+  id                  String                @id @default(cuid())
+  userId              String
+  user                User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plotId              String?
+  plot                CropPlot?             @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  cropName            String
+  grade               HarvestGrade
+  quantityAvailable   Float
+  unit                String
+  pricePerUnitNgn     Float
+  commissionRate      Float                 @default(0.04)
+  netPayoutPerUnitNgn Float
+  harvestWindowStart  DateTime
+  harvestWindowEnd    DateTime
+  state               String
+  lga                 String
+  description         String                @default("")
+  status              HarvestListingStatus  @default(ACTIVE)
+  reviewReason        String?
+  photos              HarvestListingPhoto[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  @@index([status, state, cropName, createdAt])
+  @@index([userId, status, createdAt])
+}
+
+model HarvestListingPhoto {
+  id              String               @id @default(cuid())
+  listingId       String
+  listing         HarvestListing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  storageProvider ImageStorageProvider @default(DATABASE)
+  objectKey       String?
+  mimeType        String
+  sizeBytes       Int
+  width           Int
+  height          Int
+  isLiveCamera    Boolean              @default(false)
+  sha256          String
+  data            Bytes?
+  createdAt       DateTime             @default(now())
+
+  @@index([listingId, createdAt])
+}
+
+model ReferencePrice {
+  id                String   @id @default(cuid())
+  cropKey           String   @unique
+  cropLabel         String
+  unit              String
+  referencePriceNgn Float
+  updatedAt         DateTime @updatedAt
 }
