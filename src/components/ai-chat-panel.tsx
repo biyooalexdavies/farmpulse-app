@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
+import { CropLogConfirmCard } from "@/components/crop-log-confirm-card";
+import type { PendingCropLogCard, PublicCropPlot } from "@/lib/crops/validation";
 import { formatFileSize, type CompressedCropImage } from "@/lib/offline/image-compression";
 import { formatVoiceTimer, MAX_VOICE_SECONDS } from "@/lib/offline/voice-recorder";
 
@@ -12,6 +14,7 @@ export interface ChatMessage {
   blocked?: boolean;
   requiresAgeConfirmation?: boolean;
   originalPrompt?: string;
+  pendingLogCard?: PendingCropLogCard | null;
   isError?: boolean;
 }
 
@@ -19,22 +22,36 @@ export interface AiChatApiResponse {
   ok: boolean;
   threadId?: string;
   threadTitle?: string;
+  assistantMessageId?: string;
   imageUrl?: string;
   reply?: string;
   error?: string;
   blocked?: boolean;
   requiresAgeConfirmation?: boolean;
+  pendingLogCard?: PendingCropLogCard | null;
   safetyNotice?: string;
   retryAfterSeconds?: number;
 }
 
 interface AiChatMessagesProps {
   messages: ChatMessage[];
+  activePlots: PublicCropPlot[];
   busy: boolean;
   onConfirm18Plus: (messageId: string, originalPrompt: string) => void;
+  onLogSaved: (messageId: string, savedCard: PendingCropLogCard) => void;
+  onLogDismissed: (messageId: string) => void;
+  onUnauthorized: () => void;
 }
 
-export function AiChatMessages({ messages, busy, onConfirm18Plus }: AiChatMessagesProps) {
+export function AiChatMessages({
+  messages,
+  activePlots,
+  busy,
+  onConfirm18Plus,
+  onLogSaved,
+  onLogDismissed,
+  onUnauthorized,
+}: AiChatMessagesProps) {
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -86,6 +103,16 @@ export function AiChatMessages({ messages, busy, onConfirm18Plus }: AiChatMessag
               >
                 I am 18 or older — Show instructions
               </button>
+            ) : null}
+            {!isUser && message.pendingLogCard ? (
+              <CropLogConfirmCard
+                messageId={message.id}
+                card={message.pendingLogCard}
+                plots={activePlots}
+                onSaved={onLogSaved}
+                onDismiss={onLogDismissed}
+                onUnauthorized={onUnauthorized}
+              />
             ) : null}
           </div>
         );

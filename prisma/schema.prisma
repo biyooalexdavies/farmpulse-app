@@ -22,6 +22,17 @@ enum ImageStorageProvider {
   R2
 }
 
+enum CropLogCategory {
+  PLANTING
+  WATERING
+  FERTILIZER
+  PEST
+  SPRAY
+  EXPENSE
+  HARVEST
+  OTHER
+}
+
 model HealthCheck {
   id        String   @id @default(cuid())
   label     String
@@ -49,6 +60,7 @@ model User {
   uploadedImages     UploadedImage[]
   voiceRecordings    VoiceRecording[]
   cropPlots          CropPlot[]
+  cropLogs           CropLog[]
 }
 
 model OtpChallenge {
@@ -115,6 +127,7 @@ model ChatMessage {
   requiresAgeConfirmation Boolean         @default(false)
   originalPrompt          String?
   safetyReason            String?
+  pendingLogCard          Json?
   image                   UploadedImage?
   createdAt               DateTime        @default(now())
 
@@ -176,6 +189,27 @@ model CropPlot {
   archivedAt   DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+  logs         CropLog[]
 
   @@index([userId, archivedAt, createdAt])
+}
+
+model CropLog {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plotId     String
+  plot       CropPlot        @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  category   CropLogCategory
+  summary    String
+  amountNgn  Float?
+  quantity   Float?
+  unit       String?
+  loggedDate DateTime
+  source     String          @default("chat")
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([userId, loggedDate])
+  @@index([plotId, loggedDate])
 }

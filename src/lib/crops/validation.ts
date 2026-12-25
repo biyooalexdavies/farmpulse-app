@@ -134,3 +134,92 @@ export function formatDaysSincePlanting(days: number): string {
 export function getTodayIsoUtc(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+export const CROP_LOG_CATEGORIES = [
+  "PLANTING",
+  "WATERING",
+  "FERTILIZER",
+  "PEST",
+  "SPRAY",
+  "EXPENSE",
+  "HARVEST",
+  "OTHER",
+] as const;
+
+export type CropLogCategoryValue = (typeof CROP_LOG_CATEGORIES)[number];
+
+export const CROP_LOG_CATEGORY_LABELS: Readonly<Record<CropLogCategoryValue, string>> = {
+  PLANTING: "Planting",
+  WATERING: "Watering",
+  FERTILIZER: "Fertilizer",
+  PEST: "Pest",
+  SPRAY: "Spray",
+  EXPENSE: "Expense",
+  HARVEST: "Harvest",
+  OTHER: "Other",
+};
+
+const optionalPositiveNumber = z
+  .number()
+  .finite("Enter a valid number.")
+  .nonnegative("Amount cannot be negative.")
+  .max(100_000_000, "Amount is too large.")
+  .nullable()
+  .optional();
+
+export const createCropLogSchema = z.object({
+  plotId: z.string().trim().min(1, "Select a target plot."),
+  category: z.enum(CROP_LOG_CATEGORIES, "Choose a valid log category."),
+  summary: z
+    .string()
+    .trim()
+    .min(2, "Enter a short summary of the activity.")
+    .max(200, "Summary must be 200 characters or fewer."),
+  amountNgn: optionalPositiveNumber,
+  quantity: optionalPositiveNumber,
+  unit: z
+    .string()
+    .trim()
+    .max(40, "Unit must be 40 characters or fewer.")
+    .nullable()
+    .optional()
+    .transform((value) => (value && value.length > 0 ? value : null)),
+  loggedDate: plantingDateSchema,
+  source: z.enum(["chat", "manual"]).optional().default("chat"),
+  chatMessageId: z.string().trim().min(1).max(80).optional(),
+});
+
+export type CreateCropLogInput = z.infer<typeof createCropLogSchema>;
+
+export const pendingCropLogCardSchema = z.object({
+  category: z.enum(CROP_LOG_CATEGORIES),
+  summary: z.string().trim().min(1).max(200),
+  amountNgn: z.number().finite().nonnegative().nullable().optional(),
+  quantity: z.number().finite().nonnegative().nullable().optional(),
+  unit: z.string().trim().max(40).nullable().optional(),
+  loggedDate: z.string().trim(),
+  suggestedPlotId: z.string().trim().nullable().optional(),
+  suggestedPlotName: z.string().trim().max(80).nullable().optional(),
+  status: z.enum(["pending", "saved"]).default("pending"),
+  savedLogId: z.string().trim().nullable().optional(),
+});
+
+export type PendingCropLogCard = z.infer<typeof pendingCropLogCardSchema>;
+
+export interface PublicCropLog {
+  id: string;
+  plotId: string;
+  plotCropName: string;
+  category: CropLogCategoryValue;
+  summary: string;
+  amountNgn: number | null;
+  quantity: number | null;
+  unit: string | null;
+  loggedDate: string;
+  source: string;
+  createdAt: string;
+}
+
+export function formatNgnAmount(amount: number): string {
+  return `₦${amount.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+}

@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
 import type { AiClassification } from "@/lib/ai/classifier";
 import type { GeminiHistoryTurn } from "@/lib/ai/client";
 import type { AiChatImageInput } from "@/lib/ai/validation";
+import { pendingCropLogCardSchema, type PendingCropLogCard } from "@/lib/crops/validation";
 import { getPrismaClient } from "@/lib/prisma";
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
@@ -25,6 +27,7 @@ export interface PersistedChatMessage {
   requiresAgeConfirmation: boolean;
   originalPrompt: string | null;
   safetyReason: string | null;
+  pendingLogCard: PendingCropLogCard | null;
   createdAt: string;
 }
 
@@ -41,6 +44,7 @@ export interface PersistExchangeInput {
   requiresAgeConfirmation?: boolean;
   originalPrompt?: string;
   safetyReason?: string;
+  pendingLogCard?: PendingCropLogCard | null;
 }
 
 export interface PersistExchangeResult {
@@ -105,18 +109,24 @@ export async function getUserThreadMessages(
       createdAt: thread.createdAt.toISOString(),
       updatedAt: thread.updatedAt.toISOString(),
     },
-    messages: rows.map((row) => ({
-      id: row.id,
-      role: row.role === "USER" ? "user" : "assistant",
-      content: row.content,
-      imageUrl: row.image ? `/api/ai/images/${row.image.id}` : null,
-      model: row.model,
-      blocked: row.blocked,
-      requiresAgeConfirmation: row.requiresAgeConfirmation,
-      originalPrompt: row.originalPrompt,
-      safetyReason: row.safetyReason,
-      createdAt: row.createdAt.toISOString(),
-    })),
+    messages: rows.map((row) => {
+      const cardParsed = row.pendingLogCard
+        ? pendingCropLogCardSchema.safeParse(row.pendingLogCard)
+        : null;
+      return {
+        id: row.id,
+        role: row.role === "USER" ? "user" : "assistant",
+        content: row.content,
+        imageUrl: row.image ? `/api/ai/images/${row.image.id}` : null,
+        model: row.model,
+        blocked: row.blocked,
+        requiresAgeConfirmation: row.requiresAgeConfirmation,
+        originalPrompt: row.originalPrompt,
+        safetyReason: row.safetyReason,
+        pendingLogCard: cardParsed?.success ? cardParsed.data : null,
+        createdAt: row.createdAt.toISOString(),
+      };
+    }),
   };
 }
 
@@ -244,6 +254,9 @@ export async function persistChatExchange(
         requiresAgeConfirmation: Boolean(input.requiresAgeConfirmation),
         originalPrompt: input.requiresAgeConfirmation ? (input.originalPrompt ?? null) : null,
         safetyReason: input.safetyReason ?? null,
+        ...(input.pendingLogCard
+          ? { pendingLogCard: input.pendingLogCard as Prisma.InputJsonValue }
+          : {}),
         createdAt: assistantTime,
       },
       select: { id: true },

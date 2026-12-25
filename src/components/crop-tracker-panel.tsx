@@ -3,7 +3,13 @@
 import { useEffect, useState } from "react";
 import { CropPlotCard } from "@/components/crop-plot-card";
 import { CropPlotForm, type CropPlotFormPayload } from "@/components/crop-plot-form";
-import type { PublicCropPlot } from "@/lib/crops/validation";
+import {
+  CROP_LOG_CATEGORY_LABELS,
+  formatNgnAmount,
+  formatPlantingDateLabel,
+  type PublicCropLog,
+  type PublicCropPlot,
+} from "@/lib/crops/validation";
 
 interface CropTrackerPanelProps {
   defaultState: string;
@@ -24,6 +30,7 @@ export function CropTrackerPanel({
   onUnauthorized,
 }: CropTrackerPanelProps) {
   const [plots, setPlots] = useState<PublicCropPlot[]>([]);
+  const [recentLogs, setRecentLogs] = useState<PublicCropLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -37,18 +44,28 @@ export function CropTrackerPanel({
     let active = true;
     void (async () => {
       try {
-        const res = await fetch("/api/crops?includeArchived=true");
-        if (res.status === 401) {
+        const [plotsRes, logsRes] = await Promise.all([
+          fetch("/api/crops?includeArchived=true"),
+          fetch("/api/crops/logs"),
+        ]);
+        if (plotsRes.status === 401 || logsRes.status === 401) {
           if (active) onUnauthorized();
           return;
         }
-        const data = (await res.json()) as PlotApiResponse;
+        const plotsData = (await plotsRes.json()) as PlotApiResponse;
         if (!active) return;
-        if (!res.ok || !data.ok || !data.plots) {
-          setLoadError(data.error ?? "Could not load your crop plots.");
+        if (!plotsRes.ok || !plotsData.ok || !plotsData.plots) {
+          setLoadError(plotsData.error ?? "Could not load your crop plots.");
           return;
         }
-        setPlots(data.plots);
+        setPlots(plotsData.plots);
+
+        if (logsRes.ok) {
+          const logsData = (await logsRes.json()) as { ok: boolean; logs?: PublicCropLog[] };
+          if (active && logsData.ok && logsData.logs) {
+            setRecentLogs(logsData.logs);
+          }
+        }
       } catch {
         if (active) setLoadError("Network error. Check your signal and try again.");
       } finally {
@@ -225,6 +242,36 @@ export function CropTrackerPanel({
           ))}
         </ul>
       )}
+
+      {!loading && recentLogs.length > 0 ? (
+        <div className="mt-2 border-t border-fp-border pt-4">
+          <h3 className="text-sm font-bold text-fp-text">Recent Activity Logs</h3>
+          <ul className="mt-2 flex flex-col gap-2">
+            {recentLogs.map((log) => (
+              <li
+                key={log.id}
+                data-testid="crop-log-item"
+                className="rounded-lg border border-fp-border bg-fp-bg px-3 py-2 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-fp-text">
+                    {log.plotCropName} · {CROP_LOG_CATEGORY_LABELS[log.category]}
+                  </span>
+                  {log.amountNgn !== null ? (
+                    <span className="font-semibold text-fp-green">
+                      {formatNgnAmount(log.amountNgn)}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 text-fp-text-muted">{log.summary}</p>
+                <p className="mt-0.5 text-[11px] text-fp-text-muted">
+                  {formatPlantingDateLabel(log.loggedDate)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

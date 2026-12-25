@@ -30,6 +30,13 @@ import {
   type RateLimitPolicy,
 } from "@/lib/auth/security";
 import { getAuthenticatedContext, refreshOrRotateSession } from "@/lib/auth/session";
+import {
+  getTodayIsoUtc,
+  loadAiFarmContext,
+  type AiFarmContext,
+  type PendingCropLogCard,
+} from "@/lib/crops";
+import type { ExtractedAiMetadata } from "@/lib/ai/prompts";
 
 const AI_CHAT_RATE_LIMIT: RateLimitPolicy = {
   scope: "ai-chat",
@@ -37,7 +44,11 @@ const AI_CHAT_RATE_LIMIT: RateLimitPolicy = {
   windowMs: 15 * 60 * 1000,
 };
 
-function buildPromptContext(input: AiChatInput, user: UserAiMemorySnapshot) {
+function buildPromptContext(
+  input: AiChatInput,
+  user: UserAiMemorySnapshot,
+  farmContext: AiFarmContext,
+) {
   const state = input.plotContext?.state ?? user.state ?? undefined;
   const lga = input.plotContext?.lga ?? user.lga ?? undefined;
   return {
@@ -50,6 +61,47 @@ function buildPromptContext(input: AiChatInput, user: UserAiMemorySnapshot) {
     agroZone: inferNigeriaAgroZone(state),
     expertise: normalizeFarmerExpertise(user.farmerExpertise),
     notedConcerns: user.notedConcerns,
+    activePlots: farmContext.activePlotLines,
+    recentLogs: farmContext.recentLogLines,
+    todayIso: getTodayIsoUtc(),
+  };
+}
+
+function buildPendingLogCard(
+  metadata: ExtractedAiMetadata | undefined,
+  farmContext: AiFarmContext,
+): PendingCropLogCard | null {
+  const draft = metadata?.proposed_crop_log;
+  if (!draft) return null;
+
+  const normalizedQuery = draft.plotName?.trim().toLowerCase() ?? "";
+  const matchedPlot =
+    (normalizedQuery
+      ? farmContext.activePlots.find(
+          (plot) =>
+            plot.cropName.toLowerCase().includes(normalizedQuery) ||
+            normalizedQuery.includes(plot.cropName.toLowerCase()) ||
+            (plot.variety ? plot.variety.toLowerCase().includes(normalizedQuery) : false),
+        )
+      : undefined) ??
+    (farmContext.activePlots.length === 1 ? farmContext.activePlots[0] : undefined);
+
+  const isoDate =
+    draft.loggedDate && /^\d{4}-\d{2}-\d{2}$/.test(draft.loggedDate)
+      ? draft.loggedDate
+      : getTodayIsoUtc();
+
+  return {
+    category: draft.category,
+    summary: draft.summary,
+    amountNgn: draft.amountNgn ?? null,
+    quantity: draft.quantity ?? null,
+    unit: draft.unit ?? null,
+    loggedDate: isoDate,
+    suggestedPlotId: matchedPlot?.id ?? null,
+    suggestedPlotName: matchedPlot?.cropName ?? draft.plotName ?? null,
+    status: "pending",
+    savedLogId: null,
   };
 }
 
@@ -152,11 +204,12 @@ async function handleClassifiedTurn(
   }
 
   const effectiveMessage = input.message || DEFAULT_IMAGE_ANALYSIS_PROMPT;
-  const promptContext = buildPromptContext(input, user);
+  const farmContext = await loadAiFarmContext(user.id);
+  const promptContext = buildPromptContext(input, user, farmContext);
   const classification = await classifyAiRequest(effectiveMessage, {
     state: promptContext.state,
     lga: promptContext.lga,
-    cropName: promptContext.cropName,
+    cropName: promptContext.cropName ?? farmContext.activePlots[0]?.cropName,
   });
 
   const classifiedBlock = await checkClassifiedSafety(user.id, input, classification);
@@ -181,7 +234,7 @@ async function handleClassifiedTurn(
     history,
     tier: selectedTier,
     systemInstruction: buildAgronomySystemInstruction(promptContext),
-    maxOutputTokens: 640,
+    maxOutputTokens: 800,
     store: false,
   });
 
@@ -203,6 +256,7 @@ async function handleClassifiedTurn(
   }
 
   const { visibleText, metadata } = extractAiReplyAndMetadata(result.text);
+  const pendingLogCard = buildPendingLogCard(metadata, farmContext);
   const reply = safetyNotice ? `${visibleText}\n\n${safetyNotice}` : visibleText;
   const [saved] = await Promise.all([
     persistChatExchange({
@@ -214,6 +268,7 @@ async function handleClassifiedTurn(
       model: result.model,
       classification,
       selectedTier,
+      pendingLogCard,
     }),
     persistAiProfileMetadata(user, metadata),
   ]);
@@ -222,12 +277,14 @@ async function handleClassifiedTurn(
     ok: true,
     threadId: saved.threadId,
     threadTitle: saved.threadTitle,
+    assistantMessageId: saved.assistantMessageId,
     reply,
     model: result.model,
     routing: buildRoutingPayload(classification, selectedTier),
     ...(saved.imageUrl ? { imageUrl: saved.imageUrl } : {}),
     ...(result.interactionId ? { interactionId: result.interactionId } : {}),
     ...(metadata ? { metadata } : {}),
+    ...(pendingLogCard ? { pendingLogCard } : {}),
     ...(safetyNotice ? { safetyNotice } : {}),
   });
 }

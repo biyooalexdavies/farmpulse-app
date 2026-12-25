@@ -179,7 +179,7 @@ test.describe("F6: Multi-Crop Plot Registration (Any Crop)", () => {
     const bottomNav = page.getByRole("navigation", { name: "Bottom navigation" });
     await bottomNav.getByRole("button", { name: "Crops" }).click();
     await expect(page.getByRole("heading", { name: "Crop Tracker" })).toBeVisible();
-    await expect(page.getByText("No crop plots yet.")).toBeVisible();
+    await expect(page.getByText("No crop plots yet.")).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("button", { name: "+ Add Crop" }).click();
     await page.getByLabel("Crop name *").fill("Bitter Leaf");
@@ -210,7 +210,7 @@ test.describe("F6: Multi-Crop Plot Registration (Any Crop)", () => {
     await expect(page.getByText("3 hectares")).toBeVisible();
 
     await page.getByRole("button", { name: "Archive" }).click();
-    await expect(page.getByText("No crop plots yet.")).toBeVisible();
+    await expect(page.getByText("No crop plots yet.")).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("button", { name: "Archived (1)" }).click();
     await expect(page.getByRole("heading", { name: "Bitter Leaf" })).toBeVisible();

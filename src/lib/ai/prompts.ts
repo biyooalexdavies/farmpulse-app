@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CROP_LOG_CATEGORIES } from "@/lib/crops/validation";
 
 export type FarmerExpertise = "unknown" | "beginner" | "experienced_smallholder" | "commercial";
 
@@ -14,10 +15,21 @@ export interface AgronomyPromptContext {
   notedConcerns?: readonly string[];
   weatherSummary?: string;
   groundingSnippets?: readonly string[];
+  todayIso?: string;
 }
 
 export const AI_META_OPEN_TAG = "<farmpulse_meta>";
 export const AI_META_CLOSE_TAG = "</farmpulse_meta>";
+
+const proposedCropLogSchema = z.object({
+  category: z.enum(CROP_LOG_CATEGORIES),
+  summary: z.string().trim().min(1).max(200),
+  amountNgn: z.number().finite().nonnegative().nullable().optional(),
+  quantity: z.number().finite().nonnegative().nullable().optional(),
+  unit: z.string().trim().max(40).nullable().optional(),
+  loggedDate: z.string().trim().max(20).nullable().optional(),
+  plotName: z.string().trim().max(80).nullable().optional(),
+});
 
 const extractedMetadataSchema = z.object({
   detected_location: z
@@ -39,6 +51,7 @@ const extractedMetadataSchema = z.object({
     .enum(["crop_log", "expense_log", "harvest_listing"])
     .nullable()
     .optional(),
+  proposed_crop_log: proposedCropLogSchema.nullable().optional(),
 });
 
 export type ExtractedAiMetadata = z.infer<typeof extractedMetadataSchema>;
@@ -140,7 +153,8 @@ export const BASE_AGRONOMY_SYSTEM_INSTRUCTION = [
   "",
   "## 7. STRUCTURED MEMORY EXTRACTION (HIDDEN FROM USER)",
   `Only when the farmer shares new location details, expertise cues, concerns, or a field log/expense/listing intent, append one compact JSON block at the very end wrapped in ${AI_META_OPEN_TAG}...${AI_META_CLOSE_TAG}.`,
-  'Allowed keys: {"detected_location":{"state":string|null,"lga":string|null}|null,"detected_expertise":{"level":"beginner"|"experienced_smallholder"|"commercial","evidence":string}|null,"noted_concerns":string[],"pending_confirmation_card":"crop_log"|"expense_log"|"harvest_listing"|null}.',
+  'Allowed keys: {"detected_location":{"state":string|null,"lga":string|null}|null,"detected_expertise":{"level":"beginner"|"experienced_smallholder"|"commercial","evidence":string}|null,"noted_concerns":string[],"pending_confirmation_card":"crop_log"|"expense_log"|"harvest_listing"|null,"proposed_crop_log":{"category":"PLANTING"|"WATERING"|"FERTILIZER"|"PEST"|"SPRAY"|"EXPENSE"|"HARVEST"|"OTHER","summary":string,"amountNgn":number|null,"quantity":number|null,"unit":string|null,"loggedDate":"YYYY-MM-DD"|null,"plotName":string|null}|null}.',
+  'When the farmer reports completing a farm activity or spending money on inputs (e.g., "Spent 14,500 Naira on two bags of NPK for my pepper plot today"), ALWAYS set pending_confirmation_card to "crop_log" or "expense_log" and fill proposed_crop_log with exact extracted values. Use the runtime date for "today". Never say it is already saved—tell the farmer to tap Save on the confirmation card.',
   "Do not mention this block in your visible reply.",
 ].join("\n");
 
@@ -175,6 +189,7 @@ export function buildAgronomySystemInstruction(context: AgronomyPromptContext = 
   const runtimeContext = [
     "## LIVE FARMER PROFILE CONTEXT (INJECTED AT RUNTIME)",
     "Use this context in every reply. Never ask the farmer to repeat details already provided here:",
+    `- Current Date (UTC): ${context.todayIso ?? new Date().toISOString().slice(0, 10)}`,
     `- Location: ${locationText} (Agro-Ecological Zone: ${agroZone})`,
     `- Expertise Level: ${expertise}`,
     `- Active Crop Plots: ${formatActivePlots(context)}`,

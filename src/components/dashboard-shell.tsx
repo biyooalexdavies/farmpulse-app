@@ -13,6 +13,7 @@ import { CropTrackerPanel } from "@/components/crop-tracker-panel";
 import { DashboardSidebar, type FarmerDashboardTab } from "@/components/dashboard-sidebar";
 import { useVoiceRecorder } from "@/components/use-voice-recorder";
 import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
+import type { PendingCropLogCard, PublicCropPlot } from "@/lib/crops/validation";
 import { compressCropImage, type CompressedCropImage } from "@/lib/offline/image-compression";
 import type { PublicUser } from "@/lib/auth/serialize";
 import type { ActiveRoleValue } from "@/lib/auth/validation";
@@ -33,6 +34,7 @@ function mapPersistedMessages(rows: PersistedChatMessage[]): ChatMessage[] {
     blocked: row.blocked,
     requiresAgeConfirmation: row.requiresAgeConfirmation,
     originalPrompt: row.originalPrompt ?? undefined,
+    pendingLogCard: row.pendingLogCard ?? null,
   }));
 }
 
@@ -63,6 +65,7 @@ function DashboardShellContent() {
   const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [activePlots, setActivePlots] = useState<PublicCropPlot[]>([]);
   const [attachedImage, setAttachedImage] = useState<CompressedCropImage | null>(null);
   const [compressingImage, setCompressingImage] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -133,6 +136,26 @@ function DashboardShellContent() {
     };
   }, [user.activeRole, router, loadThreadMessages]);
 
+  useEffect(() => {
+    if (user.activeRole !== "FARMER") return;
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/crops");
+        if (!active || !res.ok) return;
+        const data = (await res.json()) as { ok: boolean; plots?: PublicCropPlot[] };
+        if (active && data.ok && data.plots) {
+          setActivePlots(data.plots);
+        }
+      } catch {
+        // Ignore transient offline plot load failures.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user.activeRole, farmerTab]);
+
   async function handleFileSelected(file: File) {
     setImageError(null);
     setCompressingImage(true);
@@ -200,12 +223,13 @@ function DashboardShellContent() {
       setMessages((prev) => [
         ...prev,
         {
-          id: makeMessageId(),
+          id: data.assistantMessageId ?? makeMessageId(),
           role: "assistant",
           content: data.reply ?? "",
           blocked: data.blocked,
           requiresAgeConfirmation: data.requiresAgeConfirmation,
           originalPrompt: data.requiresAgeConfirmation ? text : undefined,
+          pendingLogCard: data.pendingLogCard ?? null,
         },
       ]);
     } catch {
@@ -251,6 +275,18 @@ function DashboardShellContent() {
       ),
     );
     void sendChatMessage(originalPrompt, true, null);
+  }
+
+  function handleLogSaved(messageId: string, savedCard: PendingCropLogCard) {
+    setMessages((prev) =>
+      prev.map((item) => (item.id === messageId ? { ...item, pendingLogCard: savedCard } : item)),
+    );
+  }
+
+  function handleLogDismissed(messageId: string) {
+    setMessages((prev) =>
+      prev.map((item) => (item.id === messageId ? { ...item, pendingLogCard: null } : item)),
+    );
   }
 
   function handleNewChat() {
@@ -420,8 +456,12 @@ function DashboardShellContent() {
             ) : (
               <AiChatMessages
                 messages={messages}
+                activePlots={activePlots}
                 busy={chatBusy}
                 onConfirm18Plus={handleConfirm18Plus}
+                onLogSaved={handleLogSaved}
+                onLogDismissed={handleLogDismissed}
+                onUnauthorized={handleUnauthorized}
               />
             )
           ) : null}
