@@ -1,5 +1,8 @@
 export {
   DEFAULT_COMMISSION_RATE,
+  DEFAULT_DELIVERY_FEE_NGN,
+  DELIVERY_MODES,
+  DRY_WINDOW_HOURS,
   HARVEST_GRADES,
   HARVEST_GRADE_LABELS,
   HARVEST_LISTING_STATUSES,
@@ -8,21 +11,33 @@ export {
   MAX_LISTING_PHOTOS,
   MAX_LISTING_PHOTO_BYTES,
   MAX_LISTING_PHOTO_WIDTH,
+  ORDER_STATUSES,
+  PERISHABLE_WINDOW_HOURS,
+  calculateOrderTotals,
   computeNetPayout,
   createHarvestListingSchema,
+  createOrderSchema,
   formatCommissionPercent,
   getListingTodayIsoUtc,
   marketplaceFilterSchema,
   maskPublicContactInfo,
+  paymentWebhookSchema,
+  smsReplyWebhookSchema,
   updateHarvestListingSchema,
   type CreateHarvestListingInput,
+  type CreateOrderInput,
+  type DeliveryModeValue,
   type HarvestGradeValue,
   type HarvestListingStatusValue,
   type HarvestUnit,
   type ListingPhotoInput,
   type MarketplaceFilterInput,
   type MarketplaceListingCard,
+  type OrderStatusValue,
+  type PaymentWebhookInput,
   type PublicHarvestListing,
+  type PublicOrder,
+  type SmsReplyWebhookInput,
   type UpdateHarvestListingInput,
 } from "@/lib/commerce/validation";
 
@@ -36,3 +51,20 @@ export {
 } from "@/lib/commerce/listings";
 
 export { searchActiveMarketplaceListings } from "@/lib/commerce/marketplace";
+
+export {
+  classifyPerishability,
+  computeConfirmationDeadline,
+  confirmFarmerStock,
+  confirmStockViaSmsYes,
+  expireUnconfirmedOrders,
+  fundOrderFromWebhook,
+  listUserOrders,
+  placeOrderAtomic,
+} from "@/lib/commerce/orders";
+
+export {
+  initiateEscrowRefund,
+  verifyBearerSecret,
+  verifyHmacSha256Signature,
+} from "@/lib/commerce/payment-adapter";

@@ -229,3 +229,95 @@ export interface MarketplaceListingCard {
   sellerDisplayName: string;
   createdAt: string;
 }
+
+export const DELIVERY_MODES = ["BOOKED_LOGISTICS", "SELF_PICKUP"] as const;
+export type DeliveryModeValue = (typeof DELIVERY_MODES)[number];
+
+export const ORDER_STATUSES = [
+  "AWAITING_PAYMENT",
+  "ESCROW_FUNDED",
+  "CONFIRMED_FOR_PICKUP",
+  "CANCELLED_REFUNDED",
+] as const;
+export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
+
+export const PERISHABLE_WINDOW_HOURS = 6;
+export const DRY_WINDOW_HOURS = 12;
+export const DEFAULT_DELIVERY_FEE_NGN = 2500;
+
+export function calculateOrderTotals(params: {
+  unitPriceNgn: number;
+  quantityOrdered: number;
+  deliveryMode: DeliveryModeValue;
+  commissionRate?: number;
+}) {
+  const rate = params.commissionRate ?? DEFAULT_COMMISSION_RATE;
+  const cropSubtotalNgn = Math.round(params.unitPriceNgn * params.quantityOrdered * 100) / 100;
+  const deliveryFeeNgn = params.deliveryMode === "SELF_PICKUP" ? 0 : DEFAULT_DELIVERY_FEE_NGN;
+  const platformFeeNgn = Math.round(cropSubtotalNgn * rate * 100) / 100;
+  const totalChargedNgn = Math.round((cropSubtotalNgn + deliveryFeeNgn) * 100) / 100;
+  return { cropSubtotalNgn, deliveryFeeNgn, platformFeeNgn, totalChargedNgn };
+}
+
+export const createOrderSchema = z.object({
+  listingId: z.string().trim().min(1, "Listing ID is required.").max(80),
+  idempotencyKey: z.string().trim().uuid("Invalid checkout idempotency token."),
+  quantityOrdered: z
+    .number()
+    .finite("Enter a valid quantity.")
+    .positive("Quantity must be greater than 0.")
+    .max(100_000),
+  deliveryMode: z.enum(DELIVERY_MODES, "Choose booked logistics or self-pickup."),
+});
+
+export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+
+export const paymentWebhookSchema = z.object({
+  eventId: z.string().trim().min(4).max(120),
+  orderId: z.string().trim().min(1).max(80),
+  paymentRef: z.string().trim().min(4).max(120),
+  status: z.enum(["succeeded", "failed"]),
+  amountNgn: z.number().finite().positive(),
+});
+
+export type PaymentWebhookInput = z.infer<typeof paymentWebhookSchema>;
+
+export const smsReplyWebhookSchema = z.object({
+  fromPhone: z.string().trim().min(6).max(32),
+  body: z.string().trim().min(1).max(160),
+});
+
+export type SmsReplyWebhookInput = z.infer<typeof smsReplyWebhookSchema>;
+
+export interface PublicOrder {
+  id: string;
+  listingId: string;
+  cropName: string;
+  quantityOrdered: number;
+  unit: string;
+  unitPriceNgn: number;
+  cropSubtotalNgn: number;
+  deliveryFeeNgn: number;
+  platformFeeNgn: number;
+  totalChargedNgn: number;
+  deliveryMode: DeliveryModeValue;
+  perishability: "PERISHABLE" | "DRY";
+  status: OrderStatusValue;
+  confirmationDeadlineAt: string | null;
+  confirmedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  rolePerspective: "BUYER" | "FARMER";
+  // Contact info strictly gated behind CONFIRMED_FOR_PICKUP.
+  counterpartyLabel: string;
+  counterpartyPhone: string | null;
+  pickupLocation: string;
+  ledgerEntries: Array<{
+    id: string;
+    type: "HOLD" | "REFUND";
+    amountNgn: number;
+    note: string;
+    createdAt: string;
+  }>;
+  createdAt: string;
+}

@@ -11,8 +11,13 @@ import {
 import { AuthProvider, useAuth } from "@/components/auth-provider";
 import { BuyerMarketplacePanel } from "@/components/buyer-marketplace-panel";
 import { CropTrackerPanel } from "@/components/crop-tracker-panel";
-import { DashboardSidebar, type FarmerDashboardTab } from "@/components/dashboard-sidebar";
+import {
+  DashboardSidebar,
+  type BuyerDashboardTab,
+  type FarmerDashboardTab,
+} from "@/components/dashboard-sidebar";
 import { FarmerListingsPanel } from "@/components/farmer-listings-panel";
+import { OrdersPanel } from "@/components/orders-panel";
 import { useReplySpeech } from "@/components/use-reply-speech";
 import { useVoiceRecorder } from "@/components/use-voice-recorder";
 import type { ChatThreadSummary, PersistedChatMessage } from "@/lib/ai/chat-history";
@@ -64,6 +69,7 @@ function DashboardShellContent() {
   const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [farmerTab, setFarmerTab] = useState<FarmerDashboardTab>("chat");
+  const [buyerTab, setBuyerTab] = useState<BuyerDashboardTab>("marketplace");
   const [prompt, setPrompt] = useState("");
   const [threads, setThreads] = useState<ChatThreadSummary[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
@@ -489,6 +495,8 @@ function DashboardShellContent() {
                 defaultLga={user.lga ?? ""}
                 onUnauthorized={handleUnauthorized}
               />
+            ) : farmerTab === "orders" ? (
+              <OrdersPanel role="FARMER" onUnauthorized={handleUnauthorized} />
             ) : (
               <AiChatMessages
                 messages={messages}
@@ -505,9 +513,12 @@ function DashboardShellContent() {
                 onUnauthorized={handleUnauthorized}
               />
             )
+          ) : buyerTab === "orders" ? (
+            <OrdersPanel role="BUYER" onUnauthorized={handleUnauthorized} />
           ) : (
             <BuyerMarketplacePanel
               lowDataMode={user.lowDataMode}
+              onOrderPlaced={() => setBuyerTab("orders")}
               onUnauthorized={handleUnauthorized}
             />
           )}
@@ -543,18 +554,25 @@ function DashboardShellContent() {
           aria-label="Bottom navigation"
           className="grid grid-cols-4 border-t border-fp-border bg-fp-bg md:hidden"
         >
-          {bottomTabs.map((tab, index) => {
+          {bottomTabs.map((tab) => {
             const isFarmer = user.activeRole === "FARMER";
             const isActive = isFarmer
               ? (tab === "AI Chat" && farmerTab === "chat") ||
                 (tab === "Crops" && farmerTab === "crops") ||
-                (tab === "Listings" && farmerTab === "listings")
-              : index === 0;
+                (tab === "Listings" && farmerTab === "listings") ||
+                (tab === "Orders" && farmerTab === "orders")
+              : (tab === "Marketplace" && buyerTab === "marketplace") ||
+                (tab === "Orders" && buyerTab === "orders");
             const handleTabClick = () => {
-              if (!isFarmer) return;
-              if (tab === "AI Chat") setFarmerTab("chat");
-              if (tab === "Crops") setFarmerTab("crops");
-              if (tab === "Listings") setFarmerTab("listings");
+              if (isFarmer) {
+                if (tab === "AI Chat") setFarmerTab("chat");
+                if (tab === "Crops") setFarmerTab("crops");
+                if (tab === "Listings") setFarmerTab("listings");
+                if (tab === "Orders") setFarmerTab("orders");
+              } else {
+                if (tab === "Marketplace") setBuyerTab("marketplace");
+                if (tab === "Orders") setBuyerTab("orders");
+              }
             };
             return (
               <button

@@ -1,14 +1,17 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { OrderCheckoutModal } from "@/components/order-checkout-modal";
 import {
   HARVEST_GRADES,
   HARVEST_GRADE_LABELS,
   type MarketplaceListingCard,
+  type PublicOrder,
 } from "@/lib/commerce/validation";
 
 interface BuyerMarketplacePanelProps {
   lowDataMode: boolean;
+  onOrderPlaced: (order: PublicOrder) => void;
   onUnauthorized: () => void;
 }
 
@@ -48,7 +51,11 @@ function buildQuery(filters: FilterState): string {
   return qs ? `?${qs}` : "";
 }
 
-export function BuyerMarketplacePanel({ lowDataMode, onUnauthorized }: BuyerMarketplacePanelProps) {
+export function BuyerMarketplacePanel({
+  lowDataMode,
+  onOrderPlaced,
+  onUnauthorized,
+}: BuyerMarketplacePanelProps) {
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [appliedQuery, setAppliedQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -56,6 +63,7 @@ export function BuyerMarketplacePanel({ lowDataMode, onUnauthorized }: BuyerMark
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [revealedPhotoIds, setRevealedPhotoIds] = useState<Set<string>>(() => new Set());
+  const [checkoutListing, setCheckoutListing] = useState<MarketplaceListingCard | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -345,12 +353,31 @@ export function BuyerMarketplacePanel({ lowDataMode, onUnauthorized }: BuyerMark
                       {item.description}
                     </p>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setCheckoutListing(item)}
+                    className="mt-auto inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-fp-green px-3 pt-0.5 text-xs font-semibold text-fp-on-green hover:bg-fp-green-hover"
+                  >
+                    Order with Escrow
+                  </button>
                 </div>
               </li>
             );
           })}
         </ul>
       )}
+
+      {checkoutListing ? (
+        <OrderCheckoutModal
+          listing={checkoutListing}
+          onClose={() => setCheckoutListing(null)}
+          onOrderPlaced={(order) => {
+            setCheckoutListing(null);
+            onOrderPlaced(order);
+          }}
+          onUnauthorized={onUnauthorized}
+        />
+      ) : null}
     </section>
   );
 }

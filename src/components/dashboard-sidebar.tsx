@@ -6,7 +6,8 @@ import type { ChatThreadSummary } from "@/lib/ai/chat-history";
 import type { PublicUser } from "@/lib/auth/serialize";
 import type { ActiveRoleValue } from "@/lib/auth/validation";
 
-export type FarmerDashboardTab = "chat" | "crops" | "listings";
+export type FarmerDashboardTab = "chat" | "crops" | "listings" | "orders";
+export type BuyerDashboardTab = "marketplace" | "orders";
 
 interface DashboardSidebarProps {
   user: PublicUser;
@@ -169,6 +170,21 @@ function SidebarBody({
                 }`}
               >
                 Listings
+              </button>
+              <button
+                type="button"
+                aria-current={farmerTab === "orders" ? "page" : undefined}
+                onClick={() => {
+                  onSelectFarmerTab("orders");
+                  onNavigate();
+                }}
+                className={`inline-flex min-h-12 cursor-pointer items-center rounded-lg px-3 text-left text-sm font-medium transition-colors ${
+                  farmerTab === "orders"
+                    ? "bg-fp-green-soft text-fp-green"
+                    : "text-fp-text hover:bg-fp-surface hover:text-fp-green"
+                }`}
+              >
+                Orders
               </button>
               <Link
                 href="/"

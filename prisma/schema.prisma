@@ -45,6 +45,28 @@ enum HarvestListingStatus {
   SOLD_OUT
 }
 
+enum OrderStatus {
+  AWAITING_PAYMENT
+  ESCROW_FUNDED
+  CONFIRMED_FOR_PICKUP
+  CANCELLED_REFUNDED
+}
+
+enum DeliveryMode {
+  BOOKED_LOGISTICS
+  SELF_PICKUP
+}
+
+enum CropPerishability {
+  PERISHABLE
+  DRY
+}
+
+enum EscrowEntryType {
+  HOLD
+  REFUND
+}
+
 model HealthCheck {
   id        String   @id @default(cuid())
   label     String
@@ -74,6 +96,8 @@ model User {
   cropPlots          CropPlot[]
   cropLogs           CropLog[]
   harvestListings    HarvestListing[]
+  buyerOrders        Order[]          @relation("BuyerOrders")
+  farmerOrders       Order[]          @relation("FarmerOrders")
 }
 
 model OtpChallenge {
@@ -251,6 +275,7 @@ model HarvestListing {
   status              HarvestListingStatus  @default(ACTIVE)
   reviewReason        String?
   photos              HarvestListingPhoto[]
+  orders              Order[]
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
 
@@ -283,4 +308,52 @@ model ReferencePrice {
   unit              String
   referencePriceNgn Float
   updatedAt         DateTime @updatedAt
+}
+
+model Order {
+  id                     String              @id @default(cuid())
+  idempotencyKey         String              @unique
+  listingId              String
+  listing                HarvestListing      @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  buyerId                String
+  buyer                  User                @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Cascade)
+  farmerId               String
+  farmer                 User                @relation("FarmerOrders", fields: [farmerId], references: [id], onDelete: Cascade)
+  cropName               String
+  quantityOrdered        Float
+  unit                   String
+  unitPriceNgn           Float
+  cropSubtotalNgn        Float
+  deliveryFeeNgn         Float
+  platformFeeNgn         Float
+  totalChargedNgn        Float
+  deliveryMode           DeliveryMode
+  perishability          CropPerishability
+  status                 OrderStatus         @default(AWAITING_PAYMENT)
+  paymentRef             String?
+  webhookEventId         String?             @unique
+  confirmationDeadlineAt DateTime?
+  confirmedAt            DateTime?
+  cancelledAt            DateTime?
+  cancelReason           String?
+  ledgerEntries          EscrowLedgerEntry[]
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  @@index([buyerId, createdAt])
+  @@index([farmerId, status, createdAt])
+  @@index([status, confirmationDeadlineAt])
+}
+
+model EscrowLedgerEntry {
+  id        String          @id @default(cuid())
+  orderId   String
+  order     Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type      EscrowEntryType
+  amountNgn Float
+  reference String          @unique
+  note      String
+  createdAt DateTime        @default(now())
+
+  @@index([orderId, createdAt])
 }
