@@ -177,8 +177,12 @@ test.describe("F6: Multi-Crop Plot Registration (Any Crop)", () => {
     await expect(page).toHaveURL("/dashboard", { timeout: 15_000 });
 
     const bottomNav = page.getByRole("navigation", { name: "Bottom navigation" });
-    await bottomNav.getByRole("button", { name: "Crops" }).click();
-    await expect(page.getByRole("heading", { name: "Crop Tracker" })).toBeVisible();
+    await expect(async () => {
+      await bottomNav.getByRole("button", { name: "Crops" }).click();
+      await expect(page.getByRole("heading", { name: "Crop Tracker" })).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass();
     await expect(page.getByText("No crop plots yet.")).toBeVisible({ timeout: 15_000 });
 
     await page.getByRole("button", { name: "+ Add Crop" }).click();

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, type ChangeEvent, type FormEvent } from "react";
 import { CropLogConfirmCard } from "@/components/crop-log-confirm-card";
+import { ExtensionEscalationCard } from "@/components/extension-escalation-card";
+import type { EscalationCard, GroundingSource } from "@/lib/ai/validation";
 import type { PendingCropLogCard, PublicCropPlot } from "@/lib/crops/validation";
 import { formatFileSize, type CompressedCropImage } from "@/lib/offline/image-compression";
 import { formatVoiceTimer, MAX_VOICE_SECONDS } from "@/lib/offline/voice-recorder";
@@ -15,6 +17,8 @@ export interface ChatMessage {
   requiresAgeConfirmation?: boolean;
   originalPrompt?: string;
   pendingLogCard?: PendingCropLogCard | null;
+  groundingSources?: GroundingSource[];
+  escalationCard?: EscalationCard | null;
   isError?: boolean;
 }
 
@@ -29,6 +33,8 @@ export interface AiChatApiResponse {
   blocked?: boolean;
   requiresAgeConfirmation?: boolean;
   pendingLogCard?: PendingCropLogCard | null;
+  groundingSources?: GroundingSource[];
+  escalationCard?: EscalationCard | null;
   safetyNotice?: string;
   retryAfterSeconds?: number;
 }
@@ -104,6 +110,35 @@ export function AiChatMessages({
               />
             ) : null}
             <p>{message.content}</p>
+            {!isUser && message.content.includes("Safety notice:") ? (
+              <p
+                data-testid="chat-ppe-notice-badge"
+                className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-950"
+              >
+                PPE & pre-harvest waiting period required. Follow label dosage only.
+              </p>
+            ) : null}
+            {!isUser && message.groundingSources && message.groundingSources.length > 0 ? (
+              <div
+                data-testid="chat-grounding-sources"
+                className="mt-2 flex flex-wrap items-center gap-1.5"
+              >
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-fp-text-muted">
+                  Sources:
+                </span>
+                {message.groundingSources.map((src) => (
+                  <span
+                    key={src.id}
+                    className="rounded-full bg-fp-green-soft px-2 py-0.5 text-[10px] font-semibold text-fp-green"
+                  >
+                    {src.institution} · {src.title}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {!isUser && message.escalationCard ? (
+              <ExtensionEscalationCard card={message.escalationCard} />
+            ) : null}
             {message.requiresAgeConfirmation && message.originalPrompt ? (
               <button
                 type="button"

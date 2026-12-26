@@ -7,6 +7,7 @@ import {
   MEDICAL_EMERGENCY_REPLY,
   buildAgronomySystemInstruction,
   classifyAiRequest,
+  countRecentClarifyingTurns,
   evaluateAiSafety,
   extractAiReplyAndMetadata,
   generateGeminiText,
@@ -17,6 +18,8 @@ import {
   parseAiChatInput,
   persistAiProfileMetadata,
   persistChatExchange,
+  resolveEscalationCard,
+  retrieveAgronomyGrounding,
   verifyThreadOwnership,
   type AiChatInput,
   type AiClassification,
@@ -48,6 +51,7 @@ function buildPromptContext(
   input: AiChatInput,
   user: UserAiMemorySnapshot,
   farmContext: AiFarmContext,
+  groundingSnippets: readonly string[],
 ) {
   const state = input.plotContext?.state ?? user.state ?? undefined;
   const lga = input.plotContext?.lga ?? user.lga ?? undefined;
@@ -63,6 +67,7 @@ function buildPromptContext(
     notedConcerns: user.notedConcerns,
     activePlots: farmContext.activePlotLines,
     recentLogs: farmContext.recentLogLines,
+    groundingSnippets,
     todayIso: getTodayIsoUtc(),
   };
 }
@@ -205,11 +210,20 @@ async function handleClassifiedTurn(
 
   const effectiveMessage = input.message || DEFAULT_IMAGE_ANALYSIS_PROMPT;
   const farmContext = await loadAiFarmContext(user.id);
-  const promptContext = buildPromptContext(input, user, farmContext);
+  const state = input.plotContext?.state ?? user.state ?? undefined;
+  const lga = input.plotContext?.lga ?? user.lga ?? undefined;
+  const agroZone = inferNigeriaAgroZone(state);
+  const cropHint = input.plotContext?.cropName ?? farmContext.activePlots[0]?.cropName;
+  const grounding = retrieveAgronomyGrounding({
+    query: effectiveMessage,
+    cropName: cropHint,
+    agroZone,
+  });
+  const promptContext = buildPromptContext(input, user, farmContext, grounding.snippets);
   const classification = await classifyAiRequest(effectiveMessage, {
-    state: promptContext.state,
-    lga: promptContext.lga,
-    cropName: promptContext.cropName ?? farmContext.activePlots[0]?.cropName,
+    state,
+    lga,
+    cropName: cropHint,
   });
 
   const classifiedBlock = await checkClassifiedSafety(user.id, input, classification);
@@ -224,7 +238,12 @@ async function handleClassifiedTurn(
     : input.tier === "auto"
       ? classification.recommendedTier
       : input.tier;
-  const history = input.threadId ? await getRecentHistoryTurns(user.id, input.threadId) : [];
+  const [history, priorClarifyingTurns] = input.threadId
+    ? await Promise.all([
+        getRecentHistoryTurns(user.id, input.threadId),
+        countRecentClarifyingTurns(user.id, input.threadId),
+      ])
+    : [[], 0];
 
   const result = await generateGeminiText({
     input: effectiveMessage,
@@ -257,6 +276,15 @@ async function handleClassifiedTurn(
 
   const { visibleText, metadata } = extractAiReplyAndMetadata(result.text);
   const pendingLogCard = buildPendingLogCard(metadata, farmContext);
+  const escalationCard = resolveEscalationCard({
+    userMessage: effectiveMessage,
+    replyText: visibleText,
+    metadata,
+    hasImage: Boolean(input.image),
+    priorClarifyingTurns,
+    state,
+    agroZone,
+  });
   const reply = safetyNotice ? `${visibleText}\n\n${safetyNotice}` : visibleText;
   const [saved] = await Promise.all([
     persistChatExchange({
@@ -269,6 +297,8 @@ async function handleClassifiedTurn(
       classification,
       selectedTier,
       pendingLogCard,
+      groundingSources: grounding.sources,
+      escalationCard,
     }),
     persistAiProfileMetadata(user, metadata),
   ]);
@@ -281,6 +311,8 @@ async function handleClassifiedTurn(
     reply,
     model: result.model,
     routing: buildRoutingPayload(classification, selectedTier),
+    ...(grounding.sources.length > 0 ? { groundingSources: grounding.sources } : {}),
+    ...(escalationCard ? { escalationCard } : {}),
     ...(saved.imageUrl ? { imageUrl: saved.imageUrl } : {}),
     ...(result.interactionId ? { interactionId: result.interactionId } : {}),
     ...(metadata ? { metadata } : {}),

@@ -55,6 +55,30 @@ const aiChatRequestSchema = z
 export type AiChatImageInput = z.infer<typeof chatImageSchema>;
 export type AiChatInput = z.infer<typeof aiChatRequestSchema>;
 
+export const groundingSourceSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(160),
+  institution: z.enum(["IITA", "NAERLS", "FAO"]),
+  topic: z.enum(["pest", "disease", "soil_nutrition", "irrigation", "post_harvest"]),
+  crop: z.string().trim().min(1).max(40),
+});
+
+export type GroundingSource = z.infer<typeof groundingSourceSchema>;
+
+export const escalationCardSchema = z.object({
+  officeName: z.string().trim().min(1).max(160),
+  state: z.string().trim().min(1).max(80),
+  agroZone: z.string().trim().min(1).max(80),
+  institutionType: z.enum(["state_adp", "national_naerls"]),
+  reason: z.enum(["severe_outbreak", "photo_clarity_failed", "unresolved_multi_turn"]),
+  disclaimer: z.string().trim().min(1).max(320),
+  phone: z.string().trim().min(1).max(40).nullable(),
+  verificationStatus: z.enum(["placeholder_pending_oq4", "verified"]),
+  nextSteps: z.array(z.string().trim().min(1).max(200)).min(1).max(5),
+});
+
+export type EscalationCard = z.infer<typeof escalationCardSchema>;
+
 function matchesImageMagicBytes(
   buffer: Buffer,
   mimeType: (typeof ALLOWED_IMAGE_MIMES)[number],

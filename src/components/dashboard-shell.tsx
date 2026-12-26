@@ -43,6 +43,8 @@ function mapPersistedMessages(rows: PersistedChatMessage[]): ChatMessage[] {
     requiresAgeConfirmation: row.requiresAgeConfirmation,
     originalPrompt: row.originalPrompt ?? undefined,
     pendingLogCard: row.pendingLogCard ?? null,
+    groundingSources: row.groundingSources,
+    escalationCard: row.escalationCard ?? null,
   }));
 }
 
@@ -246,6 +248,8 @@ function DashboardShellContent() {
           requiresAgeConfirmation: data.requiresAgeConfirmation,
           originalPrompt: data.requiresAgeConfirmation ? text : undefined,
           pendingLogCard: data.pendingLogCard ?? null,
+          groundingSources: data.groundingSources,
+          escalationCard: data.escalationCard ?? null,
         },
       ]);
       if (speech.autoPlayEnabled && replyText) {

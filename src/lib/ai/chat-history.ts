@@ -2,7 +2,13 @@ import crypto from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import type { AiClassification } from "@/lib/ai/classifier";
 import type { GeminiHistoryTurn } from "@/lib/ai/client";
-import type { AiChatImageInput } from "@/lib/ai/validation";
+import {
+  escalationCardSchema,
+  groundingSourceSchema,
+  type AiChatImageInput,
+  type EscalationCard,
+  type GroundingSource,
+} from "@/lib/ai/validation";
 import { pendingCropLogCardSchema, type PendingCropLogCard } from "@/lib/crops/validation";
 import { getPrismaClient } from "@/lib/prisma";
 
@@ -28,6 +34,8 @@ export interface PersistedChatMessage {
   originalPrompt: string | null;
   safetyReason: string | null;
   pendingLogCard: PendingCropLogCard | null;
+  groundingSources: GroundingSource[];
+  escalationCard: EscalationCard | null;
   createdAt: string;
 }
 
@@ -45,6 +53,8 @@ export interface PersistExchangeInput {
   originalPrompt?: string;
   safetyReason?: string;
   pendingLogCard?: PendingCropLogCard | null;
+  groundingSources?: GroundingSource[];
+  escalationCard?: EscalationCard | null;
 }
 
 export interface PersistExchangeResult {
@@ -113,6 +123,15 @@ export async function getUserThreadMessages(
       const cardParsed = row.pendingLogCard
         ? pendingCropLogCardSchema.safeParse(row.pendingLogCard)
         : null;
+      const sourcesParsed = Array.isArray(row.groundingSources)
+        ? row.groundingSources
+            .map((entry) => groundingSourceSchema.safeParse(entry))
+            .filter((res): res is { success: true; data: GroundingSource } => res.success)
+            .map((res) => res.data)
+        : [];
+      const escalationParsed = row.escalationCard
+        ? escalationCardSchema.safeParse(row.escalationCard)
+        : null;
       return {
         id: row.id,
         role: row.role === "USER" ? "user" : "assistant",
@@ -124,6 +143,8 @@ export async function getUserThreadMessages(
         originalPrompt: row.originalPrompt,
         safetyReason: row.safetyReason,
         pendingLogCard: cardParsed?.success ? cardParsed.data : null,
+        groundingSources: sourcesParsed,
+        escalationCard: escalationParsed?.success ? escalationParsed.data : null,
         createdAt: row.createdAt.toISOString(),
       };
     }),
@@ -139,6 +160,42 @@ export async function verifyThreadOwnership(
     where: { id: threadId, userId },
     select: { id: true, title: true },
   });
+}
+
+export async function countRecentClarifyingTurns(
+  userId: string,
+  threadId: string,
+): Promise<number> {
+  const prisma = getPrismaClient();
+  const owned = await prisma.chatThread.findFirst({
+    where: { id: threadId, userId },
+    select: { id: true },
+  });
+  if (!owned) return 0;
+
+  const recent = await prisma.chatMessage.findMany({
+    where: {
+      threadId,
+      role: "ASSISTANT",
+      blocked: false,
+      requiresAgeConfirmation: false,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 4,
+    select: { content: true, escalationCard: true },
+  });
+
+  let count = 0;
+  for (const row of recent) {
+    if (row.escalationCard) break;
+    const questionCount = (row.content.match(/\?/g) ?? []).length;
+    if (questionCount >= 1 && questionCount <= 3) {
+      count += 1;
+    } else {
+      break;
+    }
+  }
+  return count;
 }
 
 export async function getRecentHistoryTurns(
@@ -256,6 +313,12 @@ export async function persistChatExchange(
         safetyReason: input.safetyReason ?? null,
         ...(input.pendingLogCard
           ? { pendingLogCard: input.pendingLogCard as Prisma.InputJsonValue }
+          : {}),
+        ...(input.groundingSources && input.groundingSources.length > 0
+          ? { groundingSources: input.groundingSources as unknown as Prisma.InputJsonValue }
+          : {}),
+        ...(input.escalationCard
+          ? { escalationCard: input.escalationCard as Prisma.InputJsonValue }
           : {}),
         createdAt: assistantTime,
       },

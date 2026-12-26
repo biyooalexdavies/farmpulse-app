@@ -52,6 +52,13 @@ const extractedMetadataSchema = z.object({
     .nullable()
     .optional(),
   proposed_crop_log: proposedCropLogSchema.nullable().optional(),
+  photo_clarity_failed: z.boolean().optional(),
+  clarifying_turn: z.boolean().optional(),
+  needs_human_escalation: z.boolean().optional(),
+  escalation_reason: z
+    .enum(["severe_outbreak", "photo_clarity_failed", "unresolved_multi_turn"])
+    .nullable()
+    .optional(),
 });
 
 export type ExtractedAiMetadata = z.infer<typeof extractedMetadataSchema>;
@@ -153,7 +160,8 @@ export const BASE_AGRONOMY_SYSTEM_INSTRUCTION = [
   "",
   "## 7. STRUCTURED MEMORY EXTRACTION (HIDDEN FROM USER)",
   `Only when the farmer shares new location details, expertise cues, concerns, or a field log/expense/listing intent, append one compact JSON block at the very end wrapped in ${AI_META_OPEN_TAG}...${AI_META_CLOSE_TAG}.`,
-  'Allowed keys: {"detected_location":{"state":string|null,"lga":string|null}|null,"detected_expertise":{"level":"beginner"|"experienced_smallholder"|"commercial","evidence":string}|null,"noted_concerns":string[],"pending_confirmation_card":"crop_log"|"expense_log"|"harvest_listing"|null,"proposed_crop_log":{"category":"PLANTING"|"WATERING"|"FERTILIZER"|"PEST"|"SPRAY"|"EXPENSE"|"HARVEST"|"OTHER","summary":string,"amountNgn":number|null,"quantity":number|null,"unit":string|null,"loggedDate":"YYYY-MM-DD"|null,"plotName":string|null}|null}.',
+  'Allowed keys: {"detected_location":{"state":string|null,"lga":string|null}|null,"detected_expertise":{"level":"beginner"|"experienced_smallholder"|"commercial","evidence":string}|null,"noted_concerns":string[],"pending_confirmation_card":"crop_log"|"expense_log"|"harvest_listing"|null,"proposed_crop_log":{"category":"PLANTING"|"WATERING"|"FERTILIZER"|"PEST"|"SPRAY"|"EXPENSE"|"HARVEST"|"OTHER","summary":string,"amountNgn":number|null,"quantity":number|null,"unit":string|null,"loggedDate":"YYYY-MM-DD"|null,"plotName":string|null}|null,"photo_clarity_failed":boolean,"clarifying_turn":boolean,"needs_human_escalation":boolean,"escalation_reason":"severe_outbreak"|"photo_clarity_failed"|"unresolved_multi_turn"|null}.',
+  "Set photo_clarity_failed=true if a photo is blurry, dark, distant, or not a crop. Set clarifying_turn=true when asking follow-up yes/no questions for overlapping symptoms. Set needs_human_escalation=true when >30% of a plot is affected or symptoms remain unresolved.",
   'When the farmer reports completing a farm activity or spending money on inputs (e.g., "Spent 14,500 Naira on two bags of NPK for my pepper plot today"), ALWAYS set pending_confirmation_card to "crop_log" or "expense_log" and fill proposed_crop_log with exact extracted values. Use the runtime date for "today". Never say it is already saved—tell the farmer to tap Save on the confirmation card.',
   "Do not mention this block in your visible reply.",
 ].join("\n");
@@ -189,6 +197,7 @@ export function buildAgronomySystemInstruction(context: AgronomyPromptContext = 
   const runtimeContext = [
     "## LIVE FARMER PROFILE CONTEXT (INJECTED AT RUNTIME)",
     "Use this context in every reply. Never ask the farmer to repeat details already provided here:",
+    "- When answering timing, fertilizing, planting, pest, or spraying questions for a saved active plot, open by explicitly citing that plot's planting date or age (days since planting) and State/LGA.",
     `- Current Date (UTC): ${context.todayIso ?? new Date().toISOString().slice(0, 10)}`,
     `- Location: ${locationText} (Agro-Ecological Zone: ${agroZone})`,
     `- Expertise Level: ${expertise}`,

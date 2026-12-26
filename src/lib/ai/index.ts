@@ -19,7 +19,26 @@ export {
   type GeminiTextResult,
 } from "@/lib/ai/client";
 export {
+  AGRONOMY_CORPUS_SIZE,
+  retrieveAgronomyGrounding,
+  type AgronomyTopic,
+  type RetrieveGroundingInput,
+  type RetrieveGroundingResult,
+} from "@/lib/ai/agronomy-corpus";
+export {
+  buildExtensionEscalationCard,
+  type LookupExtensionOfficeInput,
+} from "@/lib/ai/extension-directory";
+export {
+  MAX_CLARIFYING_TURNS_BEFORE_ESCALATION,
+  detectPhotoClarityRefusal,
+  detectSevereOutbreak,
+  resolveEscalationCard,
+  type ResolveEscalationInput,
+} from "@/lib/ai/escalation";
+export {
   deriveThreadTitle,
+  countRecentClarifyingTurns,
   getRecentHistoryTurns,
   getUserThreadMessages,
   listUserThreads,
@@ -67,9 +86,13 @@ export {
   DEFAULT_IMAGE_ANALYSIS_PROMPT,
   MAX_IMAGE_BYTES,
   MAX_IMAGE_WIDTH_PX,
+  escalationCardSchema,
+  groundingSourceSchema,
   parseAiChatInput,
   type AiChatImageInput,
   type AiChatInput,
+  type EscalationCard,
+  type GroundingSource,
 } from "@/lib/ai/validation";
 export {
   ALLOWED_AUDIO_MIMES,

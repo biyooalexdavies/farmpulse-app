@@ -165,6 +165,8 @@ model ChatMessage {
   originalPrompt          String?
   safetyReason            String?
   pendingLogCard          Json?
+  groundingSources        Json?
+  escalationCard          Json?
   image                   UploadedImage?
   createdAt               DateTime        @default(now())
 
